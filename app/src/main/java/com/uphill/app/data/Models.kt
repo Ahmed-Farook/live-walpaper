@@ -1,0 +1,64 @@
+package com.uphill.app.data
+
+import java.time.LocalDate
+
+/** How hard a task pushes the boulder: a light task nudges it, a heavy one heaves it. */
+enum class Weight(val units: Int, val label: String) {
+    LIGHT(1, "Light"),
+    MEDIUM(2, "Medium"),
+    HEAVY(3, "Heavy");
+
+    companion object {
+        fun fromUnits(units: Int) = entries.firstOrNull { it.units == units } ?: MEDIUM
+    }
+}
+
+data class Task(
+    val id: Long,
+    val title: String,
+    val weight: Weight,
+    /** The day the task belongs to, ISO yyyy-MM-dd. A new day starts empty without any midnight job. */
+    val date: String,
+    val done: Boolean = false,
+)
+
+/** A running focus timer on one task. The task is completed when the timer runs out. */
+data class FocusSession(
+    val taskId: Long,
+    val startedAt: Long,
+    val endsAt: Long,
+) {
+    fun fraction(now: Long): Float =
+        ((now - startedAt).toFloat() / (endsAt - startedAt).coerceAtLeast(1)).coerceIn(0f, 1f)
+}
+
+data class AppState(
+    val tasks: List<Task> = emptyList(),
+    /** Days on which every task was finished: each leaves a cairn on the horizon. */
+    val summits: Set<String> = emptySet(),
+    val focus: FocusSession? = null,
+) {
+    fun tasksOn(day: LocalDate): List<Task> {
+        val key = day.toString()
+        return tasks.filter { it.date == key }
+    }
+
+    /** Unfinished tasks from earlier days, offered for carrying over to today. */
+    fun leftovers(today: LocalDate): List<Task> {
+        val key = today.toString()
+        return tasks.filter { !it.done && it.date < key }
+    }
+
+    /** Consecutive summit days, ending today, or yesterday if today isn't finished yet. */
+    fun streak(today: LocalDate): Int {
+        var day = if (today.toString() in summits) today else today.minusDays(1)
+        var count = 0
+        while (day.toString() in summits) {
+            count++
+            day = day.minusDays(1)
+        }
+        return count
+    }
+}
+
+const val MAX_TASKS_PER_DAY = 5

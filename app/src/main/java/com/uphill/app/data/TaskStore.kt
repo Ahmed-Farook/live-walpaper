@@ -1,0 +1,182 @@
+package com.uphill.app.data
+
+import android.content.Context
+import com.uphill.app.widget.TaskWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import androidx.glance.appwidget.updateAll
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalDate
+
+/**
+ * The single source of truth for tasks. The app, the live wallpaper and the widget all run in one
+ * process and observe [state], so a check-off anywhere moves the boulder everywhere.
+ * Persisted as a small JSON file; no database needed for a handful of tasks a day.
+ */
+object TaskStore {
+    private lateinit var file: File
+    private lateinit var appContext: Context
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val saves = Channel<AppState>(Channel.CONFLATED)
+
+    private val _state = MutableStateFlow(AppState())
+    val state: StateFlow<AppState> = _state.asStateFlow()
+
+    private const val KEEP_DAYS = 45L
+
+    fun init(context: Context) {
+        if (::file.isInitialized) return
+        appContext = context.applicationContext
+        file = File(appContext.filesDir, "uphill.json")
+        _state.value = load()
+        settle()
+        scope.launch {
+            saves.receiveAsFlow().collect { s ->
+                val tmp = File(file.parentFile, "uphill.json.tmp")
+                tmp.writeText(encode(s).toString())
+                tmp.renameTo(file)
+            }
+        }
+    }
+
+    fun today(): LocalDate = LocalDate.now()
+
+    fun add(title: String, weight: Weight): Boolean {
+        val clean = title.trim()
+        if (clean.isEmpty()) return false
+        var added = false
+        update { s ->
+            if (s.tasksOn(today()).size >= MAX_TASKS_PER_DAY) return@update s
+            added = true
+            val id = (s.tasks.maxOfOrNull { it.id } ?: 0L) + 1
+            s.copy(tasks = s.tasks + Task(id, clean, weight, today().toString()))
+        }
+        return added
+    }
+
+    fun toggle(id: Long) = update { s ->
+        val focus = s.focus?.takeUnless { it.taskId == id }
+        s.copy(tasks = s.tasks.map { if (it.id == id) it.copy(done = !it.done) else it }, focus = focus)
+    }
+
+    fun delete(id: Long) = update { s ->
+        s.copy(tasks = s.tasks.filterNot { it.id == id }, focus = s.focus?.takeUnless { it.taskId == id })
+    }
+
+    fun setWeight(id: Long, weight: Weight) = update { s ->
+        s.copy(tasks = s.tasks.map { if (it.id == id) it.copy(weight = weight) else it })
+    }
+
+    /** Moves unfinished tasks from earlier days onto today, up to the daily cap. */
+    fun carryOver() = update { s ->
+        val today = today()
+        val room = MAX_TASKS_PER_DAY - s.tasksOn(today).size
+        val moving = s.leftovers(today).sortedByDescending { it.date }.take(room.coerceAtLeast(0)).map { it.id }.toSet()
+        val dropped = s.leftovers(today).map { it.id }.toSet() - moving
+        s.copy(
+            tasks = s.tasks.filterNot { it.id in dropped }
+                .map { if (it.id in moving) it.copy(date = today.toString()) else it },
+        )
+    }
+
+    fun dismissLeftovers() = update { s ->
+        val ids = s.leftovers(today()).map { it.id }.toSet()
+        s.copy(tasks = s.tasks.filterNot { it.id in ids })
+    }
+
+    fun startFocus(id: Long, minutes: Int) = update { s ->
+        val now = System.currentTimeMillis()
+        s.copy(focus = FocusSession(id, now, now + minutes * 60_000L))
+    }
+
+    fun stopFocus() = update { it.copy(focus = null) }
+
+    /**
+     * Completes a focus session whose timer has run out. Called whenever anything looks at the
+     * state (app opens, wallpaper becomes visible, its minute tick), so no alarm is needed.
+     */
+    fun settle() {
+        val focus = _state.value.focus ?: return
+        if (System.currentTimeMillis() < focus.endsAt) return
+        update { s ->
+            s.copy(
+                tasks = s.tasks.map { if (it.id == focus.taskId) it.copy(done = true) else it },
+                focus = null,
+            )
+        }
+    }
+
+    private inline fun update(change: (AppState) -> AppState) {
+        val before = _state.value
+        val changed = change(before)
+        if (changed == before) return
+        val next = withSummits(prune(changed))
+        _state.value = next
+        saves.trySend(next)
+        scope.launch { runCatching { TaskWidget().updateAll(appContext) } }
+    }
+
+    /** Today counts as a summit when it has tasks and all of them are done. */
+    private fun withSummits(s: AppState): AppState {
+        val today = today()
+        val todays = s.tasksOn(today)
+        val key = today.toString()
+        val summits = if (todays.isNotEmpty() && todays.all { it.done }) s.summits + key else s.summits - key
+        return s.copy(summits = summits)
+    }
+
+    private fun prune(s: AppState): AppState {
+        val cutoff = today().minusDays(KEEP_DAYS).toString()
+        return s.copy(tasks = s.tasks.filter { it.date >= cutoff })
+    }
+
+    private fun load(): AppState = runCatching {
+        if (!file.exists()) return AppState()
+        val json = JSONObject(file.readText())
+        val tasks = json.optJSONArray("tasks")?.let { arr ->
+            (0 until arr.length()).map { i ->
+                val t = arr.getJSONObject(i)
+                Task(
+                    id = t.getLong("id"),
+                    title = t.getString("title"),
+                    weight = Weight.fromUnits(t.optInt("weight", 2)),
+                    date = t.getString("date"),
+                    done = t.optBoolean("done"),
+                )
+            }
+        } ?: emptyList()
+        val summits = json.optJSONArray("summits")?.let { arr ->
+            (0 until arr.length()).map { arr.getString(it) }.toSet()
+        } ?: emptySet()
+        val focus = json.optJSONObject("focus")?.let {
+            FocusSession(it.getLong("taskId"), it.getLong("startedAt"), it.getLong("endsAt"))
+        }
+        AppState(tasks, summits, focus)
+    }.getOrElse { AppState() }
+
+    private fun encode(s: AppState) = JSONObject().apply {
+        put("tasks", JSONArray().apply {
+            s.tasks.forEach { t ->
+                put(JSONObject().apply {
+                    put("id", t.id); put("title", t.title); put("weight", t.weight.units)
+                    put("date", t.date); put("done", t.done)
+                })
+            }
+        })
+        put("summits", JSONArray(s.summits.sorted()))
+        s.focus?.let { f ->
+            put("focus", JSONObject().apply {
+                put("taskId", f.taskId); put("startedAt", f.startedAt); put("endsAt", f.endsAt)
+            })
+        }
+    }
+}

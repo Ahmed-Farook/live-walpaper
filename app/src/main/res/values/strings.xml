@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Uphill</string>
+    <string name="wallpaper_name">Uphill — today\'s climb</string>
+    <string name="wallpaper_description">Your boulder climbs the hill as you finish today\'s tasks.</string>
+    <string name="widget_name">Uphill tasks</string>
+    <string name="widget_description">Check off today\'s rocks from the home screen.</string>
+</resources>

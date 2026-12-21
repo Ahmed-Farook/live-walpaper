@@ -1,0 +1,112 @@
+package com.uphill.app.widget
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.actionStartActivity
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.CheckBox
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.color.ColorProvider
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.appwidget.CheckboxDefaults
+import kotlin.math.roundToInt
+import com.uphill.app.data.TaskStore
+import com.uphill.app.scene.SceneModel
+import com.uphill.app.ui.MainActivity
+
+private val Ink = Color(0xFF0E1330)
+private val Ember = Color(0xFFFFB067)
+private val Cream = Color(0xFFF1EEDC)
+private val Muted = Color(0xFF9AA3C7)
+
+private fun fixed(c: Color) = ColorProvider(day = c, night = c)
+
+/** Home-screen widget: tick off today's rocks without opening the app; the wallpaper follows. */
+class TaskWidget : GlanceAppWidget() {
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        TaskStore.init(context)
+        provideContent { Content() }
+    }
+
+    @Composable
+    private fun Content() {
+        val state by TaskStore.state.collectAsState()
+        val tasks = state.tasksOn(TaskStore.today())
+        val target = SceneModel.target(state)
+        Column(
+            GlanceModifier.fillMaxSize().background(Ink).cornerRadius(20.dp).padding(12.dp),
+        ) {
+            Row(GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>())) {
+                Text(
+                    "Today's climb",
+                    style = TextStyle(color = fixed(Cream), fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                )
+                Spacer(GlanceModifier.defaultWeight())
+                Text(
+                    if (tasks.isEmpty()) "" else "${(target.progress * 100).roundToInt()}%",
+                    style = TextStyle(color = fixed(Ember), fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                )
+            }
+            Spacer(GlanceModifier.height(6.dp))
+            if (tasks.isEmpty()) {
+                Text(
+                    "No rocks yet. Tap to pick today's.",
+                    style = TextStyle(color = fixed(Muted), fontSize = 13.sp),
+                    modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>()),
+                )
+            } else {
+                LazyColumn {
+                    items(tasks, itemId = { it.id }) { task ->
+                        CheckBox(
+                            checked = task.done,
+                            onCheckedChange = actionRunCallback<ToggleTask>(actionParametersOf(TaskIdKey to task.id)),
+                            text = task.title,
+                            style = TextStyle(color = fixed(if (task.done) Muted else Cream), fontSize = 14.sp),
+                            colors = CheckboxDefaults.colors(checkedColor = fixed(Ember), uncheckedColor = fixed(Muted)),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val TaskIdKey = ActionParameters.Key<Long>("taskId")
+
+class ToggleTask : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        TaskStore.init(context)
+        parameters[TaskIdKey]?.let { TaskStore.toggle(it) }
+    }
+}
+
+class TaskWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = TaskWidget()
+}
