@@ -55,7 +55,7 @@ object TaskStore {
         if (clean.isEmpty()) return false
         var added = false
         update { s ->
-            if (s.tasksOn(today()).size >= MAX_TASKS_PER_DAY) return@update s
+            if (s.tasksOn(today()).size >= s.settings.dailyCap) return@update s
             added = true
             val id = (s.tasks.maxOfOrNull { it.id } ?: 0L) + 1
             s.copy(tasks = s.tasks + Task(id, clean, weight, today().toString()))
@@ -79,7 +79,7 @@ object TaskStore {
     /** Moves unfinished tasks from earlier days onto today, up to the daily cap. */
     fun carryOver() = update { s ->
         val today = today()
-        val room = MAX_TASKS_PER_DAY - s.tasksOn(today).size
+        val room = s.settings.dailyCap - s.tasksOn(today).size
         val moving = s.leftovers(today).sortedByDescending { it.date }.take(room.coerceAtLeast(0)).map { it.id }.toSet()
         val dropped = s.leftovers(today).map { it.id }.toSet() - moving
         s.copy(
@@ -99,6 +99,12 @@ object TaskStore {
     }
 
     fun stopFocus() = update { it.copy(focus = null) }
+
+    fun setLight(light: LightMode) = update { it.copy(settings = it.settings.copy(light = light)) }
+
+    fun setFocusMinutes(minutes: Int) = update { it.copy(settings = it.settings.copy(focusMinutes = minutes)) }
+
+    fun setDailyCap(cap: Int) = update { it.copy(settings = it.settings.copy(dailyCap = cap)) }
 
     /**
      * Completes a focus session whose timer has run out. Called whenever anything looks at the
@@ -160,7 +166,14 @@ object TaskStore {
         val focus = json.optJSONObject("focus")?.let {
             FocusSession(it.getLong("taskId"), it.getLong("startedAt"), it.getLong("endsAt"))
         }
-        AppState(tasks, summits, focus)
+        val settings = json.optJSONObject("settings")?.let {
+            Settings(
+                light = runCatching { LightMode.valueOf(it.optString("light")) }.getOrDefault(LightMode.LAMP),
+                focusMinutes = it.optInt("focusMinutes", 25),
+                dailyCap = it.optInt("dailyCap", MAX_TASKS_PER_DAY),
+            )
+        } ?: Settings()
+        AppState(tasks, settings, summits, focus)
     }.getOrElse { AppState() }
 
     private fun encode(s: AppState) = JSONObject().apply {
@@ -173,6 +186,11 @@ object TaskStore {
             }
         })
         put("summits", JSONArray(s.summits.sorted()))
+        put("settings", JSONObject().apply {
+            put("light", s.settings.light.name)
+            put("focusMinutes", s.settings.focusMinutes)
+            put("dailyCap", s.settings.dailyCap)
+        })
         s.focus?.let { f ->
             put("focus", JSONObject().apply {
                 put("taskId", f.taskId); put("startedAt", f.startedAt); put("endsAt", f.endsAt)

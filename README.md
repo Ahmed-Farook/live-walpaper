@@ -5,22 +5,30 @@ boulder up the hill on your home screen. Finish everything and the climber sits 
 watches the sky. At midnight the boulder is back in the valley, and each completed day leaves a
 small cairn on the far ridge.
 
-![The wallpaper at dawn, noon, sunset and dusk](docs/times-of-day.png)
+![The app: Home, Pomodoro and Settings](docs/app.png)
+
+![The live wallpaper with the warm lamp, and following the clock at night](docs/wallpaper.png)
+
+The look is a backlit paper-cut lightbox: a warm glow behind the climber, a dark slope, and stacked
+paper layers with contour lines in the foreground.
 
 ## Install
 
-Download `uphill-v1.0.0.apk` from the [latest release](https://github.com/Ahmed-Farook/live-walpaper/releases/latest)
+Download the `.apk` from the [latest release](https://github.com/Ahmed-Farook/live-walpaper/releases/latest)
 and open it on an Android 8.0+ phone (allow installing from your browser or file manager when asked).
 Then open Uphill and tap **Set as wallpaper**.
 
 ## What it does
 
-- **Live wallpaper**: the boulder's height is your weighted progress for today. The sky follows the
-  real clock: dawn, noon, golden hour, then moon and stars.
+- **Home**: the lightbox scene on top and today's tasks below. Tick a task and the climber pushes
+  the boulder up in front of you.
+- **Pomodoro**: pick a task and a length (15 to 60 minutes); the climber pushes slowly while the ring
+  timer runs, and the task completes when it ends.
+- **Settings**: warm lamp or light that follows the clock, focus length, tasks per day, live wallpaper.
+- **Live wallpaper**: the same scene on your home screen. The boulder's height is your weighted progress
+  for today. (Some phones, Samsung among them, only allow still pictures on the lock screen.)
 - **Task weight**: Light, Medium or Heavy (1, 2 or 3 units). A heavy task throws up a burst of dust.
 - **Daily cap**: up to 5 rocks a day. Unfinished tasks from earlier days can be carried over or let go.
-- **Focus mode**: a 25-minute timer on one task. The climber pushes slowly while it runs, and the task
-  completes when it ends.
 - **Gentle nudge**: if nothing is done by mid-afternoon, mist and then drizzle roll in, instead of red badges.
 - **Streak horizon**: one cairn per fully finished day in the last 30 days.
 - **Home-screen widget**: check off tasks without opening the app. The wallpaper reacts straight away.
@@ -45,7 +53,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it wi
 | `scene/SceneAnimator.kt` | Eases the boulder toward its target; says when drawing can stop |
 | `scene/SceneRenderer.kt` | Draws everything on a `Canvas`; shared by the wallpaper and the in-app preview |
 | `wallpaper/UphillWallpaperService.kt` | The live wallpaper; draws only while visible, about 30 fps while moving, otherwise once a minute |
-| `ui/MainActivity.kt` | Compose companion app |
+| `ui/` | Compose app: `HomeScreen`, `PomodoroScreen`, `SettingsScreen`, the `Lightbox` scene view and theme |
 | `widget/TaskWidget.kt` | Glance home-screen widget |
 
 ## Battery

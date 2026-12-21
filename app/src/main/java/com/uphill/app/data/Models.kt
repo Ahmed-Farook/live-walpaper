@@ -32,8 +32,18 @@ data class FocusSession(
         ((now - startedAt).toFloat() / (endsAt - startedAt).coerceAtLeast(1)).coerceIn(0f, 1f)
 }
 
+/** How the scene is lit: a fixed warm lamp like a paper lightbox, or light that follows the clock. */
+enum class LightMode { LAMP, CLOCK }
+
+data class Settings(
+    val light: LightMode = LightMode.LAMP,
+    val focusMinutes: Int = 25,
+    val dailyCap: Int = MAX_TASKS_PER_DAY,
+)
+
 data class AppState(
     val tasks: List<Task> = emptyList(),
+    val settings: Settings = Settings(),
     /** Days on which every task was finished: each leaves a cairn on the horizon. */
     val summits: Set<String> = emptySet(),
     val focus: FocusSession? = null,

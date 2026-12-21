@@ -2,7 +2,15 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF2A2244" android:pathData="M0,84 Q40,78 70,46 Q76,40 82,44 Q96,56 108,62 L108,108 L0,108 Z" />
-    <path android:fillColor="#FF3B3358" android:pathData="M62,47 m-9,0 a9,9 0,1 1,18 0 a9,9 0,1 1,-18 0" />
-    <path android:fillColor="#FFFFD9A0" android:pathData="M36,34 m-5,0 a5,5 0,1 1,10 0 a5,5 0,1 1,-10 0" />
+    <!-- Slope -->
+    <path android:fillColor="#FF1E0E05" android:pathData="M0,86 Q38,80 64,58 Q78,46 108,36 L108,108 L0,108 Z" />
+    <!-- Boulder -->
+    <path android:fillColor="#FF2A160A" android:pathData="M60,40 L68,38 L74,44 L75,52 L70,58 L61,59 L55,54 L55,45 Z" />
+    <!-- Climber: legs, torso, arm, head -->
+    <path android:strokeColor="#FF0E0603" android:strokeWidth="3.2" android:strokeLineCap="round"
+        android:pathData="M42,73 L47,65 L44,74 M47,65 L54,55 M53,56 L57,53" />
+    <path android:fillColor="#FF0E0603" android:pathData="M54.6,50.6 m-2.4,0 a2.4,2.4 0,1 1,4.8 0 a2.4,2.4 0,1 1,-4.8 0" />
+    <!-- Paper layers -->
+    <path android:fillColor="#FF7E5F47" android:pathData="M0,94 Q18,86 34,92 Q52,98 70,84 Q88,74 108,80 L108,108 L0,108 Z" />
+    <path android:fillColor="#FFC3B9AE" android:pathData="M0,102 Q24,94 46,100 Q70,106 108,92 L108,108 L0,108 Z" />
 </vector>

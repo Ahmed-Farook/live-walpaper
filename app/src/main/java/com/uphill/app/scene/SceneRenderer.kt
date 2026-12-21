@@ -8,6 +8,7 @@ import android.graphics.PointF
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -17,10 +18,11 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Draws the whole scene onto an Android [Canvas]. Shared by the live wallpaper and the in-app preview.
+ * Draws the scene onto an Android [Canvas]; shared by the live wallpaper and the app.
  *
- * Art direction: layered silhouettes tinted by the sky, so the mood changes with the time of day
- * (cool dawn, bright noon, golden hour, moonlit night) with nothing but colour interpolation.
+ * Art direction: a backlit paper-cut lightbox. A warm light glows from behind the climber,
+ * the slope is a dark cut-out against it, and stacked paper layers with contour lines fill
+ * the foreground, each casting a soft shadow on the one behind.
  */
 class SceneRenderer {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -30,294 +32,340 @@ class SceneRenderer {
         strokeJoin = Paint.Join.ROUND
     }
     private val path = Path()
-    private val stars = Random(7).let { r -> List(90) { Triple(r.nextFloat(), r.nextFloat() * 0.6f, r.nextFloat()) } }
+    private val layerPath = Path()
+    private val stars = Random(7).let { r -> List(70) { Triple(r.nextFloat(), r.nextFloat() * 0.55f, r.nextFloat()) } }
     private val rain = Random(11).let { r -> List(70) { PointF(r.nextFloat(), r.nextFloat()) } }
 
     private var geo: Geometry? = null
 
     fun draw(canvas: Canvas, w: Float, h: Float, f: Frame) {
         val g = geo?.takeIf { it.w == w && it.h == h } ?: Geometry(w, h).also { geo = it }
-        val sky = Sky.at(f.hour)
+        val light = Light.at(f.hour, f.lamp)
 
-        drawSky(canvas, w, h, g, sky)
-        drawCelestial(canvas, w, h, g.farBase, f.hour, sky)
+        val s = g.sStart + (g.length - g.sStart) * f.progress.coerceIn(0f, 1f)
+        val ground = g.pointAt(s)
+        val n = g.normalAt(s)
+        val center = PointF(ground.x + n.x * g.r, ground.y + n.y * g.r)
+        val shift = -f.parallax * w * 0.04f
 
-        // Far ranges move less than the foreground when the launcher pages: cheap depth.
-        canvas.save(); canvas.translate(-f.parallax * w * 0.015f, 0f)
-        drawRidge(canvas, w, h, g.farBase, g.farAmp, seed = 1.3f, color = mix(sky.bottom, FAR, 0.42f))
-        drawCairns(canvas, w, g, f.cairns, mix(sky.bottom, CAIRN, 0.55f))
+        // The light sits just behind the ridge below the boulder, so the climber is always backlit.
+        drawBackdrop(canvas, w, h, g, light, center.x + g.r * 0.7f + shift, center.y + g.r * 1.3f)
+        if (light.night > 0.02f) drawNightSky(canvas, w, h, g, light)
+
+        canvas.save(); canvas.translate(shift, 0f)
+        drawSlope(canvas, g, light)
+        drawFlag(canvas, g, light, f.progress)
+        if (f.dust > 0.01f) drawDust(canvas, g, s, f.dust, light)
+        val summit = f.progress >= 0.999f
+        drawBoulder(canvas, g, center, s, light)
+        if (summit) drawSitting(canvas, g, center, light.figure)
+        else drawClimber(canvas, g, s, center, f, light.figure)
         canvas.restore()
 
-        canvas.save(); canvas.translate(-f.parallax * w * 0.025f, 0f)
-        drawRidge(canvas, w, h, g.midBase, g.midAmp, seed = 4.1f, color = mix(sky.bottom, MID, 0.62f))
-        canvas.restore()
-
-        canvas.save(); canvas.translate(-f.parallax * w * 0.04f, 0f)
-        drawHill(canvas, g, sky)
-        drawFlag(canvas, g, sky, f.progress)
-        drawBoulderAndClimber(canvas, g, sky, f)
-        canvas.restore()
-
+        drawLayers(canvas, w, h, g, light, f)
         if (f.mist > 0f) drawMist(canvas, w, h, f)
+        drawVignette(canvas, w, h)
     }
 
-    // ---------------------------------------------------------------- sky
+    // ---------------------------------------------------------------- light
 
-    private fun drawSky(c: Canvas, w: Float, h: Float, g: Geometry, sky: Sky) {
-        // The warm band of the gradient sits on the horizon, just above the hills.
-        fill.shader = LinearGradient(0f, 0f, 0f, g.farBase + g.farAmp, sky.top, sky.bottom, Shader.TileMode.CLAMP)
+    private fun drawBackdrop(c: Canvas, w: Float, h: Float, g: Geometry, light: Light, gx: Float, gy: Float) {
+        fill.color = light.stops[4]
+        c.drawRect(0f, 0f, w, h, fill)
+        val radius = max(w, g.rise * 2.4f) * 0.95f
+        fill.shader = RadialGradient(
+            gx, gy, radius, light.stops, floatArrayOf(0f, 0.16f, 0.42f, 0.72f, 1f), Shader.TileMode.CLAMP,
+        )
         c.drawRect(0f, 0f, w, h, fill)
         fill.shader = null
     }
 
-    private fun drawCelestial(c: Canvas, w: Float, h: Float, horizon: Float, hour: Float, sky: Sky) {
-        if (sky.night > 0.02f) {
-            stars.forEach { (x, y, b) ->
-                val twinkle = 0.55f + 0.45f * b
-                fill.color = withAlpha(0xFFFFFFFF.toInt(), sky.night * twinkle)
-                c.drawCircle(x * w, y * h, (0.8f + b * 1.6f) * w / 1080f * 2f, fill)
-            }
+    private fun drawNightSky(c: Canvas, w: Float, h: Float, g: Geometry, light: Light) {
+        stars.forEach { (x, y, b) ->
+            if (y * h > g.summitY) return@forEach
+            fill.color = withAlpha(0xFFF4EEDF.toInt(), light.night * (0.35f + 0.5f * b))
+            c.drawCircle(x * w, y * h, (1f + b * 1.5f) * w / 1080f * 2f, fill)
         }
-        // The sun crosses left to right from 6:00 to 19:30, setting behind the summit side.
-        val sunF = (hour - 6f) / 13.5f
-        if (sunF in -0.05f..1.05f) {
-            val (x, y) = arcPos(w, h, horizon, sunF)
-            val r = w * 0.055f
-            fill.shader = RadialGradient(x, y, r * 4f, withAlpha(SUN_GLOW, 0.45f), 0, Shader.TileMode.CLAMP)
-            c.drawCircle(x, y, r * 4f, fill)
-            fill.shader = null
-            fill.color = mix(SUN_NOON, SUN_LOW, 1f - sin(PI * sunF.coerceIn(0f, 1f)).toFloat())
-            c.drawCircle(x, y, r, fill)
-        }
-        // The moon takes the night shift, 19:30 to 6:00.
-        val moonF = ((hour + 24f - 19.5f) % 24f) / 10.5f
-        if (moonF in 0f..1f && sky.night > 0f) {
-            val (x, y) = arcPos(w, h, horizon, moonF)
-            val r = w * 0.04f
-            fill.color = withAlpha(MOON, sky.night)
-            c.drawCircle(x, y, r, fill)
-            fill.color = withAlpha(sky.top, sky.night * 0.9f)
-            c.drawCircle(x + r * 0.45f, y - r * 0.25f, r * 0.85f, fill)
-        }
+        val mx = w * 0.2f
+        val my = g.summitY - g.rise * 0.55f
+        val mr = w * 0.035f
+        fill.color = withAlpha(0xFFF1EEDC.toInt(), light.night)
+        c.drawCircle(mx, my, mr, fill)
+        fill.color = withAlpha(light.stops[4], light.night)
+        c.drawCircle(mx + mr * 0.45f, my - mr * 0.25f, mr * 0.85f, fill)
     }
 
-    /** Rises from the horizon at f = 0, peaks high in the sky, sets at f = 1. */
-    private fun arcPos(w: Float, h: Float, horizon: Float, f: Float): Pair<Float, Float> {
-        val x = w * (0.06f + 0.88f * f)
-        val y = horizon - sin(PI * f).toFloat() * (horizon - h * 0.2f)
-        return x to y
+    private fun drawVignette(c: Canvas, w: Float, h: Float) {
+        fill.shader = RadialGradient(
+            w / 2, h / 2, hypot(w, h) * 0.62f,
+            intArrayOf(0x00000000, 0x00000000, 0x99000000.toInt()), floatArrayOf(0f, 0.6f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        c.drawRect(0f, 0f, w, h, fill)
+        fill.shader = null
     }
 
-    // ---------------------------------------------------------------- ranges
+    // ---------------------------------------------------------------- slope and paper layers
 
-    /** Ridge height in pixels: [base] is the mean line, [amp] the peak height, both in pixels. */
-    private fun ridgeY(w: Float, x: Float, base: Float, amp: Float, seed: Float): Float {
-        val t = x / w
-        val n = sin(t * 5.1f + seed) * 0.55f + sin(t * 11.3f + seed * 2.7f) * 0.3f + sin(t * 23.7f + seed * 1.3f) * 0.15f
-        return base - amp * n
-    }
-
-    private fun drawRidge(c: Canvas, w: Float, h: Float, base: Float, amp: Float, seed: Float, color: Int) {
+    private fun drawSlope(c: Canvas, g: Geometry, light: Light) {
         path.reset()
-        val from = -w * 0.2f
-        val to = w * 1.2f
-        path.moveTo(from, h)
-        var x = from
-        while (x <= to) {
-            path.lineTo(x, ridgeY(w, x, base, amp, seed)); x += w / 60f
+        var x = -0.2f * g.w
+        path.moveTo(x, g.h)
+        while (x <= g.w * 1.2f) {
+            path.lineTo(x, g.ridgeY(x)); x += g.w / 140f
         }
-        path.lineTo(to, h); path.close()
-        fill.color = color
+        path.lineTo(g.w * 1.2f, g.h); path.close()
+        fill.color = light.slope
         c.drawPath(path, fill)
+        // Light catching the paper's cut edge.
+        stroke.color = withAlpha(light.stops[2], 0.55f)
+        stroke.strokeWidth = g.w / 360f
+        path.reset()
+        x = -0.2f * g.w
+        path.moveTo(x, g.ridgeY(x))
+        while (x <= g.w * 1.2f) {
+            path.lineTo(x, g.ridgeY(x)); x += g.w / 140f
+        }
+        c.drawPath(path, stroke)
     }
 
-    /** Each finished day in the last month leaves a little cairn on the far ridge: the streak horizon. */
-    private fun drawCairns(c: Canvas, w: Float, g: Geometry, count: Int, color: Int) {
+    /** Stacked paper mountains in the foreground, back to front, each with contour lines and a shadow. */
+    private fun drawLayers(c: Canvas, w: Float, h: Float, g: Geometry, light: Light, f: Frame) {
+        val count = PAPER.size
+        for (i in 0 until count) {
+            val depth = 0.02f + 0.012f * i
+            c.save(); c.translate(-f.parallax * w * depth * 2f, 0f)
+
+            layerPath.reset()
+            var x = -0.25f * w
+            layerPath.moveTo(x, h * 1.1f)
+            while (x <= w * 1.25f) {
+                layerPath.lineTo(x, g.layerY(x, i)); x += w / 120f
+            }
+            layerPath.lineTo(w * 1.25f, h * 1.1f); layerPath.close()
+
+            // Shadow cast on the layer behind.
+            c.save(); c.translate(w * 0.004f, w * 0.012f)
+            fill.color = 0x59000000
+            c.drawPath(layerPath, fill)
+            c.restore()
+
+            val color = light.paper(i)
+            fill.color = color
+            c.drawPath(layerPath, fill)
+
+            // Contour lines, like a topographic map cut into the paper.
+            c.save(); c.clipPath(layerPath)
+            stroke.color = if (i < 2) withAlpha(mix(color, 0xFFFFFFFF.toInt(), 0.5f), 0.45f)
+            else withAlpha(mix(color, 0xFF000000.toInt(), 0.35f), 0.5f)
+            stroke.strokeWidth = w / 720f
+            for (j in 1..4) {
+                path.reset()
+                x = -0.25f * w
+                val off = g.rise * 0.032f * j
+                path.moveTo(x, g.layerY(x, i) + off)
+                while (x <= w * 1.25f) {
+                    val wobble = sin(x / w * (19f + j * 7f) + i * 1.9f + j) * g.rise * 0.008f * j
+                    path.lineTo(x, g.layerY(x, i) + off + wobble); x += w / 120f
+                }
+                c.drawPath(path, stroke)
+            }
+            c.restore()
+
+            // The lit top edge of the paper.
+            stroke.color = withAlpha(mix(color, light.stops[1], 0.5f), 0.7f)
+            stroke.strokeWidth = w / 500f
+            path.reset()
+            x = -0.25f * w
+            path.moveTo(x, g.layerY(x, i))
+            while (x <= w * 1.25f) {
+                path.lineTo(x, g.layerY(x, i)); x += w / 120f
+            }
+            c.drawPath(path, stroke)
+
+            // Each finished day in the last month leaves a cairn on the second layer: the streak horizon.
+            if (i == 1) drawCairns(c, g, f.cairns, mix(color, 0xFFFFFFFF.toInt(), 0.55f))
+            c.restore()
+        }
+    }
+
+    private fun drawCairns(c: Canvas, g: Geometry, count: Int, color: Int) {
         fill.color = color
-        val s = w * 0.011f
+        val s = g.w * 0.009f
         for (i in 0 until min(count, 30)) {
-            val x = w * 0.07f + i * w * 0.029f
-            val y = ridgeY(w, x, g.farBase, g.farAmp, 1.3f)
+            val x = g.w * 0.05f + i * g.w * 0.03f
+            val y = g.layerY(x, 1)
             c.drawOval(x - s * 1.2f, y - s * 1.1f, x + s * 1.2f, y + s * 0.2f, fill)
             c.drawOval(x - s * 0.85f, y - s * 2.0f, x + s * 0.85f, y - s * 0.9f, fill)
             c.drawOval(x - s * 0.5f, y - s * 2.7f, x + s * 0.5f, y - s * 1.85f, fill)
         }
     }
 
-    // ---------------------------------------------------------------- hill
-
-    private fun drawHill(c: Canvas, g: Geometry, sky: Sky) {
-        fill.color = mix(sky.bottom, HILL, 0.84f)
-        c.drawPath(g.hillPath, fill)
-        // A soft rim of sky light along the crest.
-        stroke.color = withAlpha(sky.bottom, 0.25f + 0.2f * (1f - sky.night))
-        stroke.strokeWidth = g.r * 0.06f
-        c.drawPath(g.crestPath, stroke)
-    }
-
-    private fun drawFlag(c: Canvas, g: Geometry, sky: Sky, progress: Float) {
-        val base = g.pointAt(g.length)
-        val x = base.x + g.r * 1.1f
-        val y = g.groundY(x)
-        val pole = g.r * 1.5f
-        stroke.color = mix(sky.bottom, FIGURE, 0.8f)
+    private fun drawFlag(c: Canvas, g: Geometry, light: Light, progress: Float) {
+        val x = g.summitX + g.r * 1.3f
+        val y = g.ridgeY(x)
+        val pole = g.r * 1.4f
+        stroke.color = light.figure
         stroke.strokeWidth = g.r * 0.06f
         c.drawLine(x, y, x, y - pole, stroke)
         // The flag climbs its pole with your progress.
         val fy = y - pole * (0.35f + 0.65f * progress)
         path.reset()
         path.moveTo(x, fy); path.lineTo(x + g.r * 0.6f, fy + g.r * 0.18f); path.lineTo(x, fy + g.r * 0.36f); path.close()
-        fill.color = if (progress >= 0.999f) mix(FLAG_DONE, sky.bottom, 0.25f) else mix(sky.bottom, FLAG, 0.6f)
+        fill.color = if (progress >= 0.999f) 0xFFFFF2D6.toInt() else light.figure
         c.drawPath(path, fill)
     }
 
     // ---------------------------------------------------------------- boulder and climber
 
-    private fun drawBoulderAndClimber(c: Canvas, g: Geometry, sky: Sky, f: Frame) {
-        val s = g.sStart + (g.length - g.sStart) * f.progress.coerceIn(0f, 1f)
-        val ground = g.pointAt(s)
-        val n = g.normalAt(s)
-        val center = PointF(ground.x + n.x * g.r, ground.y + n.y * g.r)
-
-        val figureColor = mix(sky.bottom, FIGURE, 0.9f)
-        val summit = f.progress >= 0.999f
-
-        if (f.dust > 0.01f) drawDust(c, g, s, f.dust, sky)
-
-        drawBoulder(c, g, center, s, sky)
-        if (!summit) drawClimber(c, g, s, center, f, figureColor)
-        if (summit) drawSitting(c, g, center, figureColor)
-    }
-
-    private fun drawBoulder(c: Canvas, g: Geometry, center: PointF, s: Float, sky: Sky) {
+    /** A crumpled, faceted paper boulder with light catching its top edge. */
+    private fun drawBoulder(c: Canvas, g: Geometry, center: PointF, s: Float, light: Light) {
         val r = g.r
-        fill.color = mix(sky.bottom, STONE, 0.78f)
-        c.drawCircle(center.x, center.y, r, fill)
-        // Shade the downhill underside, light the side facing the sky.
-        fill.color = withAlpha(mix(sky.bottom, FIGURE, 0.95f), 0.45f)
-        c.drawCircle(center.x + r * 0.18f, center.y + r * 0.2f, r * 0.82f, fill)
-        fill.color = mix(sky.bottom, STONE, 0.78f)
-        c.drawCircle(center.x - r * 0.08f, center.y - r * 0.08f, r * 0.8f, fill)
-        stroke.color = withAlpha(sky.bottom, 0.35f)
-        stroke.strokeWidth = r * 0.07f
-        c.drawArc(center.x - r, center.y - r, center.x + r, center.y + r, 200f, 90f, false, stroke)
-
-        // Cracks turn with the distance rolled, so the boulder visibly rolls up the hill.
-        val roll = Math.toDegrees((s / r).toDouble()).toFloat()
-        c.save()
-        c.rotate(roll, center.x, center.y)
-        stroke.color = withAlpha(mix(sky.bottom, FIGURE, 0.95f), 0.55f)
-        stroke.strokeWidth = r * 0.05f
+        val roll = s / r
         path.reset()
-        path.moveTo(center.x - r * 0.5f, center.y - r * 0.15f)
-        path.lineTo(center.x - r * 0.15f, center.y - r * 0.05f)
-        path.lineTo(center.x + r * 0.05f, center.y + r * 0.3f)
-        path.moveTo(center.x + r * 0.25f, center.y - r * 0.55f)
-        path.lineTo(center.x + r * 0.4f, center.y - r * 0.25f)
-        c.drawPath(path, stroke)
+        val pts = Array(VERTS) { k ->
+            val a = k * 2 * PI.toFloat() / VERTS + roll
+            val rr = r * (1f + 0.07f * sin(k * 2.3f) + 0.05f * cos(k * 5.1f))
+            PointF(center.x + cos(a) * rr, center.y + sin(a) * rr)
+        }
+        pts.forEachIndexed { k, p -> if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
+        path.close()
+
+        val body = mix(light.slope, light.stops[2], 0.2f)
+        // Rim light: a lit outline, then the body shifted away from the light hides its far side.
+        fill.color = mix(light.stops[1], body, 0.35f)
+        c.drawPath(path, fill)
+        c.save(); c.translate(r * 0.06f, r * 0.07f)
+        fill.color = body
+        c.drawPath(path, fill)
         c.restore()
+
+        // Facets of the crumpled paper: a few creases between irregular inner points and the edge,
+        // turning with the boulder. Lighter planes catch the glow.
+        val cr = cos(roll)
+        val sr = sin(roll)
+        fun inner(dx: Float, dy: Float) = PointF(center.x + (dx * cr - dy * sr) * r, center.y + (dx * sr + dy * cr) * r)
+        val a = inner(-0.3f, -0.2f)
+        val b = inner(0.25f, -0.05f)
+        val d = inner(-0.05f, 0.35f)
+        fill.color = withAlpha(light.stops[2], 0.14f)
+        path.reset(); path.moveTo(a.x, a.y); path.lineTo(pts[9].x, pts[9].y); path.lineTo(pts[11].x, pts[11].y); path.lineTo(b.x, b.y); path.close()
+        c.drawPath(path, fill)
+        path.reset(); path.moveTo(b.x, b.y); path.lineTo(pts[1].x, pts[1].y); path.lineTo(d.x, d.y); path.close()
+        fill.color = withAlpha(light.stops[2], 0.08f)
+        c.drawPath(path, fill)
+        stroke.color = withAlpha(light.stops[1], 0.3f)
+        stroke.strokeWidth = r * 0.03f
+        path.reset()
+        path.moveTo(pts[8].x, pts[8].y); path.lineTo(a.x, a.y); path.lineTo(b.x, b.y); path.lineTo(pts[0].x, pts[0].y)
+        path.moveTo(a.x, a.y); path.lineTo(d.x, d.y); path.lineTo(pts[4].x, pts[4].y)
+        path.moveTo(b.x, b.y); path.lineTo(pts[12].x, pts[12].y)
+        path.moveTo(d.x, d.y); path.lineTo(pts[6].x, pts[6].y)
+        c.drawPath(path, stroke)
     }
 
     /**
-     * Places the climber behind the boulder so the hands just reach it, then draws them leaning in.
-     * Pushing: deep lean and a walk cycle. Idle: a slack lean against the rock, waiting.
+     * The climber, placed behind the boulder so their hands rest on it. Pushing: a deep lean and a
+     * stepping stride. Idle: a slacker lean against the rock, waiting.
      */
     private fun drawClimber(c: Canvas, g: Geometry, s: Float, center: PointF, f: Frame, color: Int) {
-        val u = g.r * 0.95f
+        val u = g.r * 1.12f
         val pushing = f.pushing
-        val leanDeg = if (pushing) 36f else 18f
-        val hand = if (pushing) PointF(0.78f * u, -1.86f * u) else PointF(0.62f * u, -1.55f * u)
+        val lean = Math.toRadians(if (pushing) 50.0 else 32.0).toFloat()
 
-        // Step back down the slope from the boulder until the hands rest on the stone's surface.
-        // A scan (not a bisection) stays correct on steep ground, where the distance isn't monotonic.
-        val hw = rotate(hand, leanDeg)
+        fun pose(sFeet: Float): Pose {
+            val mid = g.pointAt(sFeet)
+            val hip = PointF(mid.x + 0.08f * u, mid.y - 1.0f * u)
+            val shoulder = PointF(hip.x + sin(lean) * 1.0f * u, hip.y - cos(lean) * 1.0f * u)
+            val armUp = if (pushing) 0.1f else 0.35f
+            val hand = PointF(shoulder.x + 0.85f * u * cos(armUp), shoulder.y - 0.85f * u * sin(armUp) + (if (pushing) 0f else 0.25f * u))
+            return Pose(mid, hip, shoulder, hand)
+        }
+
+        // Step back down the slope until the hands rest on the stone. A scan, not a bisection, so it
+        // stays right on steep ground where the distance isn't monotonic.
         var back = g.r * 0.3f
         while (back < g.r * 5f) {
-            val p = g.pointAt(max(0f, s - back))
-            if (hypot(p.x + hw.x - center.x, p.y + hw.y - center.y) >= g.r * 0.98f && p.x + hw.x < center.x) break
-            back += g.r * 0.04f
+            val p = pose(max(0f, s - back))
+            if (hypot(p.hand.x - center.x, p.hand.y - center.y) >= g.r * 0.97f && p.hand.x < center.x) break
+            back += g.r * 0.03f
         }
-        val feet = g.pointAt(max(0f, s - back))
+        val sFeet = max(0f, s - back)
+        val p = pose(sFeet)
 
-        c.save()
-        c.translate(feet.x, feet.y)
-        c.rotate(leanDeg)
+        val swing = if (pushing) sin(f.pushPhase) * 0.22f * u else 0f
+        // A long stride: the back leg drives from far behind, the front knee bends up the slope.
+        val backFoot = g.pointAt(max(0f, sFeet - 0.7f * u + swing))
+        val frontFoot = g.pointAt(sFeet + 0.25f * u - swing)
+        val backKnee = PointF((p.hip.x + backFoot.x) / 2 + 0.04f * u, (p.hip.y + backFoot.y) / 2 + 0.03f * u)
+        val frontKnee = PointF((p.hip.x + frontFoot.x) / 2 + 0.34f * u, (p.hip.y + frontFoot.y) / 2 - 0.12f * u)
+
         stroke.color = color
         fill.color = color
-
-        val phase = if (pushing) f.pushPhase else 0.6f
-        val swing = sin(phase) * 0.32f * u
-        val hip = PointF(0f, -1.05f * u)
-        val shoulder = PointF(0.04f * u, -2.0f * u)
-
-        // Legs: thigh and shin, the knees bend forward. The back leg is drawn first.
-        stroke.strokeWidth = u * 0.2f
-        drawLeg(c, hip, -swing, u)
-        drawLeg(c, hip, swing, u)
-        // Torso.
-        stroke.strokeWidth = u * 0.34f
-        c.drawLine(hip.x, hip.y, shoulder.x, shoulder.y, stroke)
-        // Arms reach to the stone, bending a little with each step.
-        stroke.strokeWidth = u * 0.15f
-        val bend = if (pushing) cos(phase) * 0.06f * u else 0f
-        val elbow = PointF((shoulder.x + hand.x) / 2 + bend, (shoulder.y + hand.y) / 2 + 0.12f * u)
-        drawPolyline(c, shoulder, elbow, PointF(hand.x + bend, hand.y))
-        drawPolyline(c, shoulder, PointF(elbow.x + 0.05f * u, elbow.y + 0.1f * u), PointF(hand.x + bend * 0.5f, hand.y + 0.14f * u))
-        // Head, tucked down against the effort.
-        c.drawCircle(shoulder.x + 0.16f * u, shoulder.y - 0.3f * u, 0.27f * u, fill)
-        c.restore()
+        // Back leg, then front leg: thigh thicker than shin.
+        limb(c, p.hip, backKnee, 0.26f * u); limb(c, backKnee, backFoot, 0.18f * u)
+        limb(c, p.hip, frontKnee, 0.27f * u); limb(c, frontKnee, frontFoot, 0.19f * u)
+        // Foot.
+        limb(c, backFoot, PointF(backFoot.x + 0.16f * u, backFoot.y - 0.02f * u), 0.12f * u)
+        // Torso: broader at the chest.
+        limb(c, p.hip, p.shoulder, 0.34f * u)
+        val chest = PointF(p.hip.x + (p.shoulder.x - p.hip.x) * 0.72f, p.hip.y + (p.shoulder.y - p.hip.y) * 0.72f)
+        c.drawCircle(chest.x, chest.y, 0.22f * u, fill)
+        // Arms, straight out to the stone.
+        limb(c, p.shoulder, p.hand, 0.14f * u)
+        limb(c, PointF(p.shoulder.x - 0.04f * u, p.shoulder.y + 0.06f * u), PointF(p.hand.x - 0.02f * u, p.hand.y + 0.12f * u), 0.13f * u)
+        // Head, tucked down between the arms.
+        val head = PointF(p.shoulder.x + sin(lean + 0.25f) * 0.34f * u, p.shoulder.y - cos(lean + 0.25f) * 0.34f * u)
+        limb(c, p.shoulder, head, 0.13f * u)
+        c.drawCircle(head.x, head.y, 0.21f * u, fill)
     }
 
-    private fun drawLeg(c: Canvas, hip: PointF, footX: Float, u: Float) {
-        val foot = PointF(footX, 0f)
-        val knee = PointF((hip.x + foot.x) / 2 + 0.16f * u, (hip.y + foot.y) / 2)
-        drawPolyline(c, hip, knee, foot)
-    }
-
-    /** At the summit the climber sits on the boulder and watches the sky. */
+    /** At the summit the climber sits on the boulder and looks out at the light. */
     private fun drawSitting(c: Canvas, g: Geometry, center: PointF, color: Int) {
-        val u = g.r * 0.78f
-        val seat = PointF(center.x + g.r * 0.05f, center.y - g.r * 0.92f)
+        val u = g.r * 1.05f
+        val seat = PointF(center.x + g.r * 0.05f, center.y - g.r * 0.9f)
         stroke.color = color
         fill.color = color
-        stroke.strokeWidth = u * 0.2f
-        // Legs over the front of the boulder.
-        drawPolyline(c, seat, PointF(seat.x + 0.62f * u, seat.y - 0.05f * u), PointF(seat.x + 0.78f * u, seat.y + 0.68f * u))
-        drawPolyline(c, seat, PointF(seat.x + 0.55f * u, seat.y + 0.05f * u), PointF(seat.x + 0.62f * u, seat.y + 0.75f * u))
-        // Torso, leaning back a touch, at ease.
-        val shoulder = PointF(seat.x - 0.12f * u, seat.y - 0.95f * u)
-        stroke.strokeWidth = u * 0.34f
-        c.drawLine(seat.x, seat.y, shoulder.x, shoulder.y, stroke)
-        // Arms propped behind.
-        stroke.strokeWidth = u * 0.15f
-        drawPolyline(c, shoulder, PointF(shoulder.x - 0.3f * u, shoulder.y + 0.45f * u), PointF(seat.x - 0.45f * u, seat.y + 0.05f * u))
-        c.drawCircle(shoulder.x + 0.05f * u, shoulder.y - 0.34f * u, 0.27f * u, fill)
+        val knee = PointF(seat.x + 0.55f * u, seat.y - 0.12f * u)
+        limb(c, seat, knee, 0.26f * u); limb(c, knee, PointF(seat.x + 0.72f * u, seat.y + 0.6f * u), 0.18f * u)
+        val knee2 = PointF(seat.x + 0.5f * u, seat.y + 0.02f * u)
+        limb(c, seat, knee2, 0.26f * u); limb(c, knee2, PointF(seat.x + 0.55f * u, seat.y + 0.68f * u), 0.18f * u)
+        val shoulder = PointF(seat.x - 0.12f * u, seat.y - 0.92f * u)
+        limb(c, seat, shoulder, 0.34f * u)
+        limb(c, shoulder, PointF(seat.x - 0.42f * u, seat.y + 0.05f * u), 0.13f * u)
+        limb(c, shoulder, PointF(shoulder.x + 0.05f * u, shoulder.y - 0.3f * u), 0.13f * u)
+        c.drawCircle(shoulder.x + 0.06f * u, shoulder.y - 0.32f * u, 0.21f * u, fill)
     }
 
-    private fun drawDust(c: Canvas, g: Geometry, s: Float, dust: Float, sky: Sky) {
+    private fun limb(c: Canvas, a: PointF, b: PointF, width: Float) {
+        stroke.strokeWidth = width
+        c.drawLine(a.x, a.y, b.x, b.y, stroke)
+    }
+
+    private fun drawDust(c: Canvas, g: Geometry, s: Float, dust: Float, light: Light) {
         val spread = 1f - dust
         for (i in 0 until 7) {
             val p = g.pointAt(max(0f, s - g.r * (0.2f + i * 0.28f)))
             val lift = g.r * (0.15f + 0.5f * spread) * (1 + i % 3) / 2
             val rad = g.r * (0.18f + 0.35f * spread) * (0.6f + (i % 4) * 0.2f)
-            fill.color = withAlpha(mix(sky.bottom, DUST, 0.5f), 0.55f * dust)
+            fill.color = withAlpha(mix(light.stops[1], 0xFFF3E6D3.toInt(), 0.5f), 0.5f * dust)
             c.drawCircle(p.x - g.r * 0.2f * spread * i / 7f, p.y - lift, rad, fill)
         }
     }
 
     // ---------------------------------------------------------------- weather
 
-    /** A gentle nudge instead of a red badge: mist and drizzle when the afternoon has gone by untouched. */
+    /** A gentle nudge instead of a red badge: haze and drizzle when the afternoon has gone by untouched. */
     private fun drawMist(c: Canvas, w: Float, h: Float, f: Frame) {
-        fill.shader = LinearGradient(0f, h * 0.3f, 0f, h * 0.8f, 0x00B8BFCC, withAlpha(0xFFB8BFCC.toInt(), 0.32f * f.mist), Shader.TileMode.CLAMP)
-        c.drawRect(0f, h * 0.3f, w, h, fill)
+        fill.shader = LinearGradient(0f, h * 0.2f, 0f, h * 0.9f, 0x00B9AFA4, withAlpha(0xFFB9AFA4.toInt(), 0.34f * f.mist), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, h, fill)
         fill.shader = null
         for (i in 0 until 4) {
             val drift = ((f.time * 0.01f + i * 0.31f) % 1.6f) - 0.3f
             val cx = w * drift
-            val cy = h * (0.45f + i * 0.08f)
+            val cy = h * (0.4f + i * 0.1f)
             val rad = w * 0.45f
-            fill.shader = RadialGradient(cx, cy, rad, withAlpha(0xFFD5DAE2.toInt(), 0.16f * f.mist), 0x00D5DAE2, Shader.TileMode.CLAMP)
+            fill.shader = RadialGradient(cx, cy, rad, withAlpha(0xFFE1D8CC.toInt(), 0.16f * f.mist), 0x00E1D8CC, Shader.TileMode.CLAMP)
             c.save(); c.scale(1f, 0.3f, cx, cy)
             c.drawCircle(cx, cy, rad, fill)
             c.restore()
@@ -325,7 +373,7 @@ class SceneRenderer {
         fill.shader = null
         val drizzle = ((f.mist - 0.5f) * 2f).coerceIn(0f, 1f)
         if (drizzle > 0f) {
-            stroke.color = withAlpha(0xFFC9D2E0.toInt(), 0.22f * drizzle)
+            stroke.color = withAlpha(0xFFD8CFC4.toInt(), 0.22f * drizzle)
             stroke.strokeWidth = w / 540f
             rain.forEach { p ->
                 val y = ((p.y + f.time * 0.6f) % 1f) * h
@@ -335,46 +383,30 @@ class SceneRenderer {
         }
     }
 
-    // ---------------------------------------------------------------- helpers
+    private class Pose(val mid: PointF, val hip: PointF, val shoulder: PointF, val hand: PointF)
 
-    private fun drawPolyline(c: Canvas, a: PointF, b: PointF, d: PointF) {
-        path.reset(); path.moveTo(a.x, a.y); path.lineTo(b.x, b.y); path.lineTo(d.x, d.y)
-        c.drawPath(path, stroke)
-    }
+    // ---------------------------------------------------------------- geometry
 
-    private fun rotate(p: PointF, deg: Float): PointF {
-        val a = Math.toRadians(deg.toDouble())
-        val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
-        return PointF(p.x * ca - p.y * sa, p.x * sa + p.y * ca)
-    }
-
-    /** The hill: a curve from the valley floor to a flat summit, sampled by arc length so the boulder moves evenly. */
+    /** The slope: a curve from the bottom left to a summit on the right, sampled by arc length. */
     private class Geometry(val w: Float, val h: Float) {
         val r = min(w, h) * 0.075f
-        // The climb's height scales with the width, so the slope looks the same on a tall phone,
-        // a tablet or the in-app preview; a tall screen just gets more sky.
-        // On a tall phone the climb sits mid-screen, clear of the dock and icon rows; in a squarer
-        // frame (the in-app preview, tablets) it fills the lower part.
-        val footY = if (h > 1.4f * w) 0.66f * h else 0.84f * h
-        val rise = min(0.42f * h, 0.52f * w)
+        // On a tall phone the climb sits mid-screen, clear of the dock; in a squarer frame
+        // (the app's lightbox, tablets) it fills the frame.
+        val tall = h > 1.4f * w
+        val footY = if (tall) 0.62f * h else 0.92f * h
+        val rise = if (tall) min(0.4f * h, 0.62f * w) else 0.6f * h
         val summitY = footY - rise
-        val farBase = summitY + rise * 0.12f
-        val farAmp = rise * 0.16f
-        val midBase = summitY + rise * 0.42f
-        val midAmp = rise * 0.12f
         private val p0 = PointF(-0.05f * w, footY)
-        private val p1 = PointF(0.30f * w, footY - rise * 0.02f)
-        private val p2 = PointF(0.50f * w, summitY + rise * 0.1f)
-        private val p3 = PointF(0.78f * w, summitY)
-        private val endY = summitY + rise * 0.22f
+        private val p1 = PointF(0.25f * w, footY - rise * 0.05f)
+        private val p2 = PointF(0.55f * w, summitY + rise * 0.15f)
+        private val p3 = PointF(0.82f * w, summitY)
+        val summitX = p3.x
         private val samples = 240
         private val xs = FloatArray(samples + 1)
         private val ys = FloatArray(samples + 1)
         private val cum = FloatArray(samples + 1)
         val length: Float
         val sStart: Float
-        val hillPath = Path()
-        val crestPath = Path()
 
         init {
             for (i in 0..samples) {
@@ -385,17 +417,43 @@ class SceneRenderer {
                 if (i > 0) cum[i] = cum[i - 1] + hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
             }
             length = cum[samples]
-            // Start far enough in that the climber behind the boulder stays on screen.
-            sStart = cum[(0..samples).first { xs[it] >= 0.30f * w }]
+            // Start far enough in that the climber behind the boulder stays in view.
+            sStart = cum[(0..samples).first { xs[it] >= 0.3f * w }]
+        }
 
-            crestPath.moveTo(p0.x, p0.y)
-            crestPath.cubicTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y)
-            crestPath.quadTo(0.93f * w, summitY - rise * 0.02f, 1.25f * w, endY)
-            hillPath.addPath(crestPath)
-            hillPath.lineTo(1.25f * w, h)
-            hillPath.lineTo(-0.25f * w, h)
-            hillPath.lineTo(-0.25f * w, p0.y)
-            hillPath.close()
+        /** Smooth height of the slope at x; a gentle downslope after the summit. */
+        fun curveY(x: Float): Float {
+            if (x <= xs[0]) return ys[0]
+            if (x >= p3.x) {
+                val t = ((x - p3.x) / (w * 0.4f)).coerceIn(0f, 1f)
+                return summitY + rise * 0.12f * t * t
+            }
+            var lo = 0
+            var hi = samples
+            while (hi - lo > 1) {
+                val m = (lo + hi) / 2
+                if (xs[m] < x) lo = m else hi = m
+            }
+            val f = (x - xs[lo]) / (xs[hi] - xs[lo]).coerceAtLeast(1e-3f)
+            return ys[lo] + (ys[hi] - ys[lo]) * f
+        }
+
+        /** The cut paper edge: the smooth curve, roughened a little (only downward, so feet stay on it). */
+        fun ridgeY(x: Float): Float {
+            val t = x / w
+            val n = 0.5f * sin(t * 37f + 1f) + 0.3f * sin(t * 71f + 2f) + 0.2f * sin(t * 133f + 3f)
+            return curveY(x) + r * 0.07f * (n + 1f) * 0.5f
+        }
+
+        /** Top edge of paper layer [i] (0 = back): mountains that follow the slope, flatter toward the front. */
+        fun layerY(x: Float, i: Int): Float {
+            val t = x / w
+            val k = i + 1
+            val base = curveY(x) + (h - curveY(x)) * (0.14f * k) + rise * (0.05f + 0.035f * k)
+            val n = 0.5f * sin(t * (5f + k) + k * 1.7f) +
+                0.3f * sin(t * (13f + 2 * k) + k * 2.9f) +
+                0.35f * abs(sin(t * (27f + 3 * k) + k * 0.7f))
+            return base - rise * (0.05f + 0.008f * k) * n
         }
 
         private fun index(s: Float): Float {
@@ -423,60 +481,69 @@ class SceneRenderer {
             val ang = atan2(ys[a + 1] - ys[a], xs[a + 1] - xs[a])
             return PointF(sin(ang), -cos(ang))
         }
-
-        /** Ground height on the summit plateau, right of the curve's end. */
-        fun groundY(x: Float): Float {
-            val t = ((x - p3.x) / (1.25f * w - p3.x)).coerceIn(0f, 1f)
-            val mt = 1 - t
-            return mt * mt * p3.y + 2 * mt * t * (summitY - rise * 0.02f) + t * t * endY
-        }
     }
 
-    /** Sky colours through the day, interpolated between keyframes. */
-    private class Sky(val top: Int, val bottom: Int, val night: Float) {
-        companion object {
-            private val hours = floatArrayOf(0f, 4.5f, 6f, 7f, 9f, 12f, 16f, 18f, 19f, 20f, 21.5f, 24f)
-            private val tops = intArrayOf(
-                0xFF070B1F.toInt(), 0xFF0E1433.toInt(), 0xFF3A4A86.toInt(), 0xFF6C9BD2.toInt(),
-                0xFF4E95DA.toInt(), 0xFF3C8BD9.toInt(), 0xFF4A86CF.toInt(), 0xFF3D5A9A.toInt(),
-                0xFF2B2E63.toInt(), 0xFF1A1C45.toInt(), 0xFF0B0F2A.toInt(), 0xFF070B1F.toInt(),
-            )
-            private val bottoms = intArrayOf(
-                0xFF151A3A.toInt(), 0xFF2B2C55.toInt(), 0xFFE8A989.toInt(), 0xFFF4CDA8.toInt(),
-                0xFFBFE0F7.toInt(), 0xFFBDE2FA.toInt(), 0xFFE9DAB4.toInt(), 0xFFF6A66E.toInt(),
-                0xFFD9706F.toInt(), 0xFF6B3F6E.toInt(), 0xFF1E1D45.toInt(), 0xFF151A3A.toInt(),
-            )
+    /**
+     * The light: five gradient stops from the bright centre outwards, plus the slope and figure
+     * colours. LAMP is the warm lightbox; with the clock it moves through dawn, day, dusk and night.
+     */
+    private class Light(val stops: IntArray, val slope: Int, val figure: Int, val night: Float) {
+        fun paper(i: Int): Int {
+            val base = PAPER[i]
+            val tinted = mix(base, stops[2], 0.12f)
+            return mix(tinted, NIGHT_PAPER, night * 0.6f)
+        }
 
-            fun at(hour: Float): Sky {
+        companion object {
+            private val LAMP = Light(
+                intArrayOf(0xFFFFF4D8.toInt(), 0xFFFFC86A.toInt(), 0xFFEC8A2C.toInt(), 0xFF7A360D.toInt(), 0xFF140803.toInt()),
+                0xFF1E0E05.toInt(), 0xFF0E0603.toInt(), 0f,
+            )
+            private val NIGHT = Light(
+                intArrayOf(0xFFDDE5F2.toInt(), 0xFF91A6CE.toInt(), 0xFF3F5080.toInt(), 0xFF161D36.toInt(), 0xFF05070E.toInt()),
+                0xFF0B0E19.toInt(), 0xFF05060C.toInt(), 1f,
+            )
+            private val DAWN = Light(
+                intArrayOf(0xFFFFF0E4.toInt(), 0xFFFFC0A2.toInt(), 0xFFD9788A.toInt(), 0xFF4E2F55.toInt(), 0xFF0E0814.toInt()),
+                0xFF180C16.toInt(), 0xFF0C060C.toInt(), 0.2f,
+            )
+            private val DAY = Light(
+                intArrayOf(0xFFFFFDF0.toInt(), 0xFFFFE6A0.toInt(), 0xFFF3B45A.toInt(), 0xFF98581F.toInt(), 0xFF2A1408.toInt()),
+                0xFF21110A.toInt(), 0xFF0F0704.toInt(), 0f,
+            )
+            private val DUSK = Light(
+                intArrayOf(0xFFFFE7BE.toInt(), 0xFFFFA157.toInt(), 0xFFD55027.toInt(), 0xFF661C10.toInt(), 0xFF110504.toInt()),
+                0xFF1B0805.toInt(), 0xFF0D0302.toInt(), 0.1f,
+            )
+            private val hours = floatArrayOf(0f, 4.5f, 6.5f, 9f, 16f, 18.5f, 20.5f, 24f)
+            private val keys = arrayOf(NIGHT, NIGHT, DAWN, DAY, DAY, DUSK, NIGHT, NIGHT)
+
+            fun at(hour: Float, lamp: Boolean): Light {
+                if (lamp) return LAMP
                 val h = ((hour % 24f) + 24f) % 24f
                 var i = 0
                 while (i < hours.size - 2 && h >= hours[i + 1]) i++
                 val t = ((h - hours[i]) / (hours[i + 1] - hours[i])).coerceIn(0f, 1f)
-                val night = when {
-                    h < 4.5f || h >= 21f -> 1f
-                    h < 7f -> 1f - (h - 4.5f) / 2.5f
-                    h >= 18.5f -> (h - 18.5f) / 2.5f
-                    else -> 0f
-                }
-                return Sky(mix(tops[i], tops[i + 1], t), mix(bottoms[i], bottoms[i + 1], t), night.coerceIn(0f, 1f))
+                val a = keys[i]
+                val b = keys[i + 1]
+                return Light(
+                    IntArray(5) { mix(a.stops[it], b.stops[it], t) },
+                    mix(a.slope, b.slope, t), mix(a.figure, b.figure, t),
+                    a.night + (b.night - a.night) * t,
+                )
             }
         }
     }
 
     companion object {
-        private val FAR = 0xFF3A3658.toInt()
-        private val MID = 0xFF2A2440.toInt()
-        private val HILL = 0xFF17142A.toInt()
-        private val FIGURE = 0xFF0B0914.toInt()
-        private val STONE = 0xFF2C2838.toInt()
-        private val CAIRN = 0xFFE9D7B5.toInt()
-        private val FLAG = 0xFFB24A4A.toInt()
-        private val FLAG_DONE = 0xFFFFC46B.toInt()
-        private val DUST = 0xFFCDB69A.toInt()
-        private val SUN_NOON = 0xFFFFF3D6.toInt()
-        private val SUN_LOW = 0xFFFFB067.toInt()
-        private val SUN_GLOW = 0xFFFFD9A0.toInt()
-        private val MOON = 0xFFF1EEDC.toInt()
+        private const val VERTS = 13
+
+        /** Paper colours, back to front: dark backlit card to pale front sheets. */
+        private val PAPER = intArrayOf(
+            0xFF3A1E0F.toInt(), 0xFF59361E.toInt(), 0xFF7E5F47.toInt(),
+            0xFFA29181.toInt(), 0xFFC3B9AE.toInt(), 0xFFDCD5CB.toInt(),
+        )
+        private val NIGHT_PAPER = 0xFF1A2036.toInt()
 
         fun mix(a: Int, b: Int, t: Float): Int {
             val k = t.coerceIn(0f, 1f)

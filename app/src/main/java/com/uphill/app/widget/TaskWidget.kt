@@ -40,10 +40,10 @@ import com.uphill.app.data.TaskStore
 import com.uphill.app.scene.SceneModel
 import com.uphill.app.ui.MainActivity
 
-private val Ink = Color(0xFF0E1330)
-private val Ember = Color(0xFFFFB067)
-private val Cream = Color(0xFFF1EEDC)
-private val Muted = Color(0xFF9AA3C7)
+private val Ink = Color(0xFF140C07)
+private val Ember = Color(0xFFF2A33A)
+private val Cream = Color(0xFFF3E6D3)
+private val Muted = Color(0xFF9C8B7A)
 
 private fun fixed(c: Color) = ColorProvider(day = c, night = c)
 

@@ -52,6 +52,7 @@ class SceneAnimator {
             cairns = target.cairns,
             parallax = parallax,
             time = time,
+            lamp = target.lamp,
         )
         return frame to (moving || dust > 0f || target.focusing)
     }
