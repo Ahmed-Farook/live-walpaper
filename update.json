@@ -1,0 +1,18 @@
+{
+  "tag_name": "v1.5.1",
+  "body": "Update notices now show up reliably on Mac and Windows.",
+  "assets": [
+    {
+      "name": "Uphill-Android.apk"
+    },
+    {
+      "name": "Uphill-Windows.exe"
+    },
+    {
+      "name": "Uphill-Mac-Apple-Silicon.dmg"
+    },
+    {
+      "name": "Uphill-Mac-Intel.dmg"
+    }
+  ]
+}
