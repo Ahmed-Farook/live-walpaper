@@ -6,6 +6,9 @@
     <!-- Only used to turn the live wallpaper off again from Settings. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
+    <!-- Only used to ask GitHub whether a newer version is out. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".UphillApp"
         android:allowBackup="true"

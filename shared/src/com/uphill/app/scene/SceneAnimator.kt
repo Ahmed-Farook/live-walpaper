@@ -15,7 +15,9 @@ class SceneAnimator {
     private var phase = 0f
     private var dust = 0f
     private var time = 0f
-    private var moving = false
+    /** True while the boulder is on its way to a new place, rather than creeping or resting. */
+    var moving = false
+        private set
 
     /** Advances by [dt] seconds toward [target]. Returns the frame to draw and whether to keep animating. */
     fun step(target: SceneTarget, dt: Float, parallax: Float = 0f): Pair<Frame, Boolean> {

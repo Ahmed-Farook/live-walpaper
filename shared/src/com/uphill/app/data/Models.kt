@@ -39,6 +39,10 @@ data class Settings(
     val light: LightMode = LightMode.LAMP,
     val focusMinutes: Int = 25,
     val dailyCap: Int = MAX_TASKS_PER_DAY,
+    /** Mac only: show the live scene behind the desktop icons. Android asks the system instead. */
+    val desktopWallpaper: Boolean = false,
+    /** The version whose update banner was closed; only a newer one shows it again. */
+    val dismissedUpdate: String = "",
 )
 
 data class AppState(

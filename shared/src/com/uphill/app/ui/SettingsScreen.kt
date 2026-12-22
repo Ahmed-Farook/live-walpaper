@@ -22,6 +22,8 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
     val settings = state.settings
     Column(Modifier.fillMaxSize().background(P.bg).verticalScroll(rememberScrollState()).padding(contentPadding)) {
         ScreenHeader("Settings")
+        // The wallpaper is a computer's most hidden feature, so it leads there.
+        if (M.desktop) extras()
 
         Group("Scene light", "Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.") {
             Segmented(
@@ -37,7 +39,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
             Segmented(listOf(3, 4, 5, 7), settings.dailyCap, { "$it" }, { TaskStore.setDailyCap(it) })
         }
 
-        extras()
+        if (!M.desktop) extras()
 
         Text(
             "Uphill $version",
@@ -48,7 +50,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
 }
 
 @Composable
-private fun Group(title: String, note: String? = null, content: @Composable () -> Unit) {
+fun Group(title: String, note: String? = null, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
         SectionTitle(title, modifier = Modifier.padding(bottom = 10.dp))
         Column(Modifier.padding(horizontal = 16.dp)) { content() }

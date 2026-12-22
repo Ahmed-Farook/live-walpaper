@@ -1,6 +1,12 @@
 package com.uphill.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.contentDescription
@@ -33,7 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.uphill.app.data.AppState
 import com.uphill.app.data.Task
 import com.uphill.app.data.TaskStore
@@ -54,7 +65,14 @@ import kotlin.math.roundToInt
 
 /** Today's tasks. [showScene] is false when the scene has its own pane beside this one. */
 @Composable
-fun HomeScreen(state: AppState, today: LocalDate, contentPadding: PaddingValues, showScene: Boolean, onFocus: (Long) -> Unit) {
+fun HomeScreen(
+    state: AppState,
+    today: LocalDate,
+    contentPadding: PaddingValues,
+    showScene: Boolean,
+    addFocus: FocusRequester,
+    onFocus: (Long) -> Unit,
+) {
     val tasks = state.tasksOn(today)
     val leftovers = state.leftovers(today)
     val target = SceneModel.target(state)
@@ -63,7 +81,7 @@ fun HomeScreen(state: AppState, today: LocalDate, contentPadding: PaddingValues,
     LazyColumn(Modifier.fillMaxSize().background(P.bg), contentPadding = contentPadding) {
         item {
             ScreenHeader("Today", today.format(DateTimeFormatter.ofPattern("EEEE, MMMM d"))) {
-                if (target.streak > 0) {
+                if (showScene && target.streak > 0) {
                     Text(
                         "${target.streak}-day streak",
                         style = Type.label,
@@ -114,10 +132,10 @@ fun HomeScreen(state: AppState, today: LocalDate, contentPadding: PaddingValues,
         }
         items(tasks, key = { it.id }) { task ->
             TaskRow(task, focusing = state.focus?.taskId == task.id, onFocus = { onFocus(task.id) })
-            Divider(start = 60.dp)
+            Divider(start = M.textStart)
         }
         item {
-            if (tasks.size < cap) AddTask()
+            if (tasks.size < cap) AddTask(addFocus)
             else Text(
                 "Today's hill is full. Finish these first.",
                 style = Type.caption, color = P.textSecondary,
@@ -125,6 +143,29 @@ fun HomeScreen(state: AppState, today: LocalDate, contentPadding: PaddingValues,
             )
         }
         item { VSpace(16.dp) }
+    }
+}
+
+/** Today's climb in large type over the foot of a full-height scene. */
+@Composable
+fun BoxScope.SceneCaption(state: AppState) {
+    val target = SceneModel.target(state)
+    val climbing = target.total > 0 && target.done < target.total
+    Column(
+        Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+            .padding(start = 28.dp, end = 28.dp, top = 90.dp, bottom = 24.dp),
+    ) {
+        Text(
+            if (climbing) "${(target.progress * 100).roundToInt()}%" else headline(target.total, target.done, target.progress),
+            style = Type.display.copy(fontSize = if (climbing) 52.sp else 34.sp, lineHeight = 56.sp, letterSpacing = (-1.5).sp, fontFeatureSettings = "tnum"),
+            color = Color.White,
+        )
+        val parts = buildList {
+            if (target.total > 0) add("${target.done} of ${target.total} done")
+            if (target.streak > 0) add("${target.streak}-day streak")
+        }
+        if (parts.isNotEmpty()) Text(parts.joinToString("  ·  "), style = Type.body, color = Color.White.copy(alpha = 0.8f))
     }
 }
 
@@ -158,7 +199,7 @@ private fun ProgressSegments(tasks: List<Task>, modifier: Modifier) {
         tasks.forEach { t ->
             Box(
                 Modifier.weight(t.weight.units.toFloat()).height(6.dp).clip(RoundedCornerShape(3.dp))
-                    .background(if (t.done) P.accent else P.surfaceStrong),
+                    .background(animateColorAsState(if (t.done) P.accent else P.surfaceStrong, tween(350)).value),
             )
         }
     }
@@ -167,20 +208,25 @@ private fun ProgressSegments(tasks: List<Task>, modifier: Modifier) {
 @Composable
 private fun TaskRow(task: Task, focusing: Boolean, onFocus: () -> Unit) {
     val feedback = rememberFeedback()
+    val pointer = remember { MutableInteractionSource() }
+    val hovered by pointer.collectIsHoveredAsState()
+    // With a pointer, a row's actions appear when it is hovered; on a phone they are always there.
+    val actions by animateFloatAsState(if (hovered || focusing || !M.desktop) 1f else 0f, tween(120))
     Row(
         Modifier
             .fillMaxWidth()
+            .hoverable(pointer)
             .clickable {
                 if (!task.done) feedback.ticked()
                 TaskStore.toggle(task.id)
             }
-            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 20.dp, end = if (M.desktop) 14.dp else 8.dp, top = M.rowPadding, bottom = M.rowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (task.done) {
-            IconBadge(Icons.Check, filled = true, size = 24.dp, description = "Done")
+            IconBadge(Icons.Check, filled = true, size = M.check, description = "Done")
         } else {
-            Box(Modifier.size(24.dp).border(2.dp, P.textTertiary, CircleShape).semantics { contentDescription = "Not done" })
+            Box(Modifier.size(M.check).border(if (M.desktop) 1.5.dp else 2.dp, P.textTertiary, CircleShape).semantics { contentDescription = "Not done" })
         }
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(
@@ -203,12 +249,12 @@ private fun TaskRow(task: Task, focusing: Boolean, onFocus: () -> Unit) {
             )
         }
         if (!task.done) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable(onClick = onFocus), contentAlignment = Alignment.Center) {
-                Icon(Icons.Play, "Focus on this task", tint = if (focusing) P.accent else P.text, modifier = Modifier.size(22.dp))
+            Box(Modifier.alpha(actions).size(M.hit).clip(RoundedCornerShape(50)).clickable(onClick = onFocus), contentAlignment = Alignment.Center) {
+                Icon(Icons.Play, "Focus on this task", tint = if (focusing) P.accent else P.text, modifier = Modifier.size(M.hit / 2))
             }
         }
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { TaskStore.delete(task.id) }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Close, "Delete", tint = P.textTertiary, modifier = Modifier.size(20.dp))
+        Box(Modifier.alpha(actions).size(M.hit).clip(RoundedCornerShape(50)).clickable { TaskStore.delete(task.id) }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Close, "Delete", tint = P.textTertiary, modifier = Modifier.size(if (M.desktop) 16.dp else 20.dp))
         }
     }
 }
@@ -218,18 +264,18 @@ private fun TaskRow(task: Task, focusing: Boolean, onFocus: () -> Unit) {
  * it is, and the round button adds it. Everything stays on one line above the keyboard.
  */
 @Composable
-private fun AddTask() {
+private fun AddTask(focus: FocusRequester) {
     var title by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf(Weight.MEDIUM) }
     fun submit() {
         if (TaskStore.add(title, weight)) title = ""
     }
     Row(
-        Modifier.padding(horizontal = 16.dp).padding(top = 14.dp).fillMaxWidth().height(60.dp)
-            .clip(RoundedCornerShape(14.dp)).background(P.surface).padding(start = 16.dp, end = 8.dp),
+        Modifier.padding(horizontal = 16.dp).padding(top = 14.dp).fillMaxWidth().height(M.field)
+            .clip(RoundedCornerShape(M.corner + 2.dp)).background(P.surface).padding(start = if (M.desktop) 12.dp else 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Add, null, tint = P.text, modifier = Modifier.size(22.dp))
+        Icon(Icons.Add, null, tint = if (M.desktop) P.textSecondary else P.text, modifier = Modifier.size(if (M.desktop) 18.dp else 22.dp))
         BasicTextField(
             value = title,
             onValueChange = { title = it.take(80) },
@@ -238,7 +284,7 @@ private fun AddTask() {
             cursorBrush = SolidColor(P.text),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).focusRequester(focus),
             decorationBox = { field ->
                 Box {
                     if (title.isEmpty()) Text("Add a task", style = Type.body, color = P.textSecondary)
@@ -254,14 +300,15 @@ private fun AddTask() {
                 .clip(RoundedCornerShape(50))
                 .background(if (P.dark) P.surfaceStrong else Color.White)
                 .clickable { weight = Weight.entries[(weight.ordinal + 1) % Weight.entries.size] }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = if (M.desktop) 5.dp else 8.dp),
         )
         Box(Modifier.padding(start = 8.dp)) {
-            IconBadge(Icons.Add, filled = title.isNotBlank(), size = 40.dp, description = "Add task", onClick = { submit() })
+            IconBadge(Icons.Add, filled = title.isNotBlank(), size = M.fieldButton, description = "Add task", onClick = { submit() })
         }
     }
     Text(
-        "Tap the weight to change it. Heavier tasks push the boulder further.",
+        if (M.desktop) "Click the weight to change it. Heavier moves the boulder more."
+        else "Tap the weight to change it. Heavier tasks push the boulder further.",
         style = Type.small, color = P.textTertiary,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
     )

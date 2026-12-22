@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.LocalDate
@@ -51,7 +52,12 @@ object TaskStore {
     @Synchronized
     fun save() {
         val tmp = File(file.parentFile, "uphill.json.tmp")
-        tmp.writeText(encode(_state.value).toString())
+        // Forced onto the disk before it replaces the old file: otherwise a power cut in the next few
+        // seconds can leave an empty file, and every task gone.
+        FileOutputStream(tmp).use {
+            it.write(encode(_state.value).toString().toByteArray())
+            it.fd.sync()
+        }
         // Unlike File.renameTo, this replaces an existing file on Windows too.
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
@@ -114,6 +120,10 @@ object TaskStore {
 
     fun setDailyCap(cap: Int) = update { it.copy(settings = it.settings.copy(dailyCap = cap)) }
 
+    fun dismissUpdate(version: String) = update { it.copy(settings = it.settings.copy(dismissedUpdate = version)) }
+
+    fun setDesktopWallpaper(on: Boolean) = update { it.copy(settings = it.settings.copy(desktopWallpaper = on)) }
+
     /**
      * Completes a focus session whose timer has run out. Called whenever anything looks at the
      * state (app opens, wallpaper becomes visible, its minute tick), so no alarm is needed.
@@ -153,9 +163,18 @@ object TaskStore {
         return s.copy(tasks = s.tasks.filter { it.date >= cutoff })
     }
 
-    private fun load(): AppState = runCatching {
-        if (!file.exists()) return AppState()
-        val json = JSONObject(file.readText())
+    /** Reads the saved tasks, or, if that file is damaged, the copy made the last time one was read. */
+    private fun load(): AppState {
+        val backup = File(file.parentFile, "uphill.json.bak")
+        decode(file)?.let { state ->
+            runCatching { Files.copy(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+            return state
+        }
+        return decode(backup) ?: AppState()
+    }
+
+    internal fun decode(from: File): AppState? = runCatching {
+        val json = JSONObject(from.readText())
         val tasks = json.optJSONArray("tasks")?.let { arr ->
             (0 until arr.length()).map { i ->
                 val t = arr.getJSONObject(i)
@@ -179,10 +198,12 @@ object TaskStore {
                 light = runCatching { LightMode.valueOf(it.optString("light")) }.getOrDefault(LightMode.LAMP),
                 focusMinutes = it.optInt("focusMinutes", 25),
                 dailyCap = it.optInt("dailyCap", MAX_TASKS_PER_DAY),
+                desktopWallpaper = it.optBoolean("desktopWallpaper"),
+                dismissedUpdate = it.optString("dismissedUpdate"),
             )
         } ?: Settings()
         AppState(tasks, settings, summits, focus)
-    }.getOrElse { AppState() }
+    }.getOrNull()
 
     private fun encode(s: AppState) = JSONObject().apply {
         put("tasks", JSONArray().apply {
@@ -198,6 +219,8 @@ object TaskStore {
             put("light", s.settings.light.name)
             put("focusMinutes", s.settings.focusMinutes)
             put("dailyCap", s.settings.dailyCap)
+            put("desktopWallpaper", s.settings.desktopWallpaper)
+            put("dismissedUpdate", s.settings.dismissedUpdate)
         })
         s.focus?.let { f ->
             put("focus", JSONObject().apply {

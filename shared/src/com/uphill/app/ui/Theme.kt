@@ -1,8 +1,16 @@
 package com.uphill.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,12 +41,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -50,6 +62,7 @@ import com.uphill.app.scene.SceneAnimator
 import com.uphill.app.scene.SceneModel
 import com.uphill.app.scene.SceneRenderer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------- tokens
 
@@ -84,29 +97,125 @@ private val Dark = Palette(
     divider = Color(0xFF1F1F1F), primary = Color(0xFFFFFFFF), onPrimary = Color(0xFF000000), dark = true,
 )
 
+/** A window is seen beside others, so it sits a step above pure black. */
+private val DesktopDark = Dark.copy(
+    bg = Color(0xFF121212), surface = Color(0xFF1E1E1E), surfaceStrong = Color(0xFF323232),
+    textSecondary = Color(0xFFA6A6A6), textTertiary = Color(0xFF7A7A7A), divider = Color(0xFF232323),
+)
+
 val LocalPalette = staticCompositionLocalOf { Light }
 
 val P: Palette @Composable get() = LocalPalette.current
 
-object Type {
-    val display = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp, lineHeight = 40.sp)
-    val title = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
-    val body = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp)
-    val caption = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal)
-    val small = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    val label = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
+@Immutable
+data class TypeScale(
+    val display: TextStyle, val title: TextStyle, val body: TextStyle,
+    val caption: TextStyle, val small: TextStyle, val label: TextStyle,
+)
+
+private val PhoneType = TypeScale(
+    display = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp, lineHeight = 40.sp),
+    title = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+    body = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp),
+    caption = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal),
+    small = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+    label = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp),
+)
+
+private val DesktopType = TypeScale(
+    display = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, lineHeight = 32.sp),
+    title = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
+    body = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp),
+    caption = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, lineHeight = 17.sp),
+    small = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Normal),
+    label = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+)
+
+/** Sizes that depend on whether a finger or a pointer is doing the pressing. */
+@Immutable
+data class Metrics(
+    val desktop: Boolean,
+    val button: Dp, val segment: Dp, val field: Dp, val fieldButton: Dp,
+    val check: Dp, val hit: Dp, val rowPadding: Dp, val corner: Dp,
+) {
+    /** Where a row's text starts, so dividers can line up with it. */
+    val textStart: Dp get() = 20.dp + check + 16.dp
 }
 
+private val PhoneMetrics = Metrics(
+    desktop = false, button = 56.dp, segment = 40.dp, field = 60.dp, fieldButton = 40.dp,
+    check = 24.dp, hit = 44.dp, rowPadding = 12.dp, corner = 12.dp,
+)
+
+private val DesktopMetrics = Metrics(
+    desktop = true, button = 38.dp, segment = 28.dp, field = 44.dp, fieldButton = 28.dp,
+    check = 20.dp, hit = 30.dp, rowPadding = 9.dp, corner = 9.dp,
+)
+
+private val LocalType = staticCompositionLocalOf { PhoneType }
+private val LocalMetrics = staticCompositionLocalOf { PhoneMetrics }
+
+val Type: TypeScale @Composable get() = LocalType.current
+val M: Metrics @Composable get() = LocalMetrics.current
+
+/** [desktop] swaps in pointer-sized controls, smaller type, and hover shading instead of ripples. */
 @Composable
-fun UphillTheme(content: @Composable () -> Unit) {
-    val palette = if (isSystemInDarkTheme()) Dark else Light
+fun UphillTheme(desktop: Boolean = false, content: @Composable () -> Unit) {
+    val palette = when {
+        !isSystemInDarkTheme() -> Light
+        desktop -> DesktopDark
+        else -> Dark
+    }
     val scheme = if (palette.dark) {
         darkColorScheme(primary = palette.primary, onPrimary = palette.onPrimary, background = palette.bg, surface = palette.bg, onSurface = palette.text)
     } else {
         lightColorScheme(primary = palette.primary, onPrimary = palette.onPrimary, background = palette.bg, surface = palette.bg, onSurface = palette.text)
     }
-    CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(colorScheme = scheme, content = content)
+    CompositionLocalProvider(
+        LocalPalette provides palette,
+        LocalType provides if (desktop) DesktopType else PhoneType,
+        LocalMetrics provides if (desktop) DesktopMetrics else PhoneMetrics,
+    ) {
+        MaterialTheme(colorScheme = scheme) {
+            if (desktop) CompositionLocalProvider(LocalIndication provides HoverShade, content = content) else content()
+        }
+    }
+}
+
+/** Shades a control lightly under the pointer and a little more while pressed. */
+private object HoverShade : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource)
+    override fun equals(other: Any?) = other === this
+    override fun hashCode() = 1
+
+    private class Node(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+        private val alpha = Animatable(0f)
+
+        override fun onAttach() {
+            coroutineScope.launch {
+                var hovers = 0
+                var presses = 0
+                var focuses = 0
+                source.interactions.collect { i ->
+                    when (i) {
+                        is HoverInteraction.Enter -> hovers++
+                        is HoverInteraction.Exit -> hovers--
+                        is PressInteraction.Press -> presses++
+                        is PressInteraction.Release, is PressInteraction.Cancel -> presses--
+                        is FocusInteraction.Focus -> focuses++
+                        is FocusInteraction.Unfocus -> focuses--
+                    }
+                    val to = if (presses > 0) 0.18f else if (focuses > 0) 0.14f else if (hovers > 0) 0.08f else 0f
+                    launch { alpha.animateTo(to, tween(120)) }
+                }
+            }
+        }
+
+        override fun ContentDrawScope.draw() {
+            drawContent()
+            // Mid-grey shows on black, white and every grey in between.
+            if (alpha.value > 0f) drawRect(Color(0xFF808080), alpha = alpha.value)
+        }
     }
 }
 
@@ -136,11 +245,11 @@ object Icons {
 // ---------------------------------------------------------------- scene
 
 /**
- * The scene as a rounded hero card. It animates on its own: when a task is checked off the
- * boulder is pushed to its new place; then it rests and only refreshes the light.
+ * The live scene, filling whatever space it is given. It animates on its own: when a task is checked
+ * off the boulder is pushed to its new place; then it rests and only refreshes the light.
  */
 @Composable
-fun SceneCard(state: AppState, modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
+fun SceneView(state: AppState, modifier: Modifier = Modifier) {
     val renderer = remember { SceneRenderer() }
     val animator = remember { SceneAnimator() }
     // Draw the first frame straight away rather than waiting for the animation loop.
@@ -151,19 +260,29 @@ fun SceneCard(state: AppState, modifier: Modifier = Modifier, overlay: @Composab
             val t = withFrameNanos { it }
             val dt = if (last == 0L) 0f else ((t - last) / 1e9f).coerceAtMost(0.1f)
             last = t
-            val (f, animating) = animator.step(SceneModel.target(state), dt)
+            val target = SceneModel.target(state)
+            val (f, animating) = animator.step(target, dt)
+            val moved = f.progress != frame?.progress
             frame = f
             if (!animating) {
                 delay(30_000)
                 last = 0L
+            } else if (target.focusing && !moved) {
+                delay(33)
             }
         }
     }
-    Box(modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF140803))) {
-        Canvas(Modifier.matchParentSize()) {
-            val f = frame ?: return@Canvas
-            drawIntoCanvas { renderer.draw(it.nativeCanvas, size.width, size.height, f) }
-        }
+    Canvas(modifier.background(Color(0xFF140803)).clipToBounds()) {
+        val f = frame ?: return@Canvas
+        drawIntoCanvas { renderer.draw(it.nativeCanvas, size.width, size.height, f) }
+    }
+}
+
+/** The scene as a rounded hero card. */
+@Composable
+fun SceneCard(state: AppState, modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
+    Box(modifier.clip(RoundedCornerShape(20.dp))) {
+        SceneView(state, Modifier.matchParentSize())
         overlay()
     }
 }
@@ -195,8 +314,8 @@ fun PrimaryButton(label: String, modifier: Modifier = Modifier, enabled: Boolean
     Box(
         modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(M.button)
+            .clip(RoundedCornerShape(M.corner))
             .background(if (enabled) P.primary else P.surfaceStrong)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -208,7 +327,7 @@ fun PrimaryButton(label: String, modifier: Modifier = Modifier, enabled: Boolean
 @Composable
 fun SecondaryButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(P.surface).clickable(onClick = onClick),
+        modifier.fillMaxWidth().height(M.button).clip(RoundedCornerShape(M.corner)).background(P.surface).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = Type.body.copy(fontWeight = FontWeight.Bold), color = P.text)
@@ -226,7 +345,7 @@ fun PillButton(label: String, primary: Boolean, onClick: () -> Unit) {
             .clip(RoundedCornerShape(50))
             .background(if (primary) P.primary else P.surfaceStrong)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 16.dp, vertical = if (M.desktop) 6.dp else 9.dp),
     )
 }
 
@@ -234,7 +353,7 @@ fun PillButton(label: String, primary: Boolean, onClick: () -> Unit) {
 @Composable
 fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.surface).padding(4.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(M.corner)).background(P.surface).padding(if (M.desktop) 3.dp else 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEach { o ->
@@ -242,8 +361,8 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
             Box(
                 Modifier
                     .weight(1f)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .height(M.segment)
+                    .clip(RoundedCornerShape(M.corner - 3.dp))
                     .background(if (on) (if (P.dark) P.surfaceStrong else Color.White) else Color.Transparent)
                     .clickable { onSelect(o) },
                 contentAlignment = Alignment.Center,

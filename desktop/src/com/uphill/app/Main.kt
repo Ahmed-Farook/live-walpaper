@@ -1,23 +1,48 @@
 package com.uphill.app
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.KeyShortcut
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.FrameWindowScope
+import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
+import com.uphill.app.data.AppState
 import com.uphill.app.data.TaskStore
+import com.uphill.app.platform.IS_MAC
 import com.uphill.app.ui.App
+import com.uphill.app.ui.Navigator
 import com.uphill.app.ui.UphillTheme
+import java.awt.Desktop
 import java.awt.Dimension
+import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
+import java.awt.desktop.AppReopenedListener
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileLock
 import javax.swing.JOptionPane
 import kotlin.system.exitProcess
+import kotlinx.coroutines.delay
 
 private val VERSION = System.getProperty("uphill.version") ?: "dev"
 
@@ -33,17 +58,138 @@ fun main() {
     // Runs however the app quits: closing the window, Cmd+Q, or logging out.
     Runtime.getRuntime().addShutdownHook(Thread { runCatching { TaskStore.save() } })
 
+    val placement = WindowPlacementFile(File(folder, "window"))
     application {
-        Window(
-            onCloseRequest = ::exitApplication,
-            title = "Uphill",
-            icon = painterResource("icon.png"),
-            state = rememberWindowState(size = DpSize(1120.dp, 740.dp), position = WindowPosition(androidx.compose.ui.Alignment.Center)),
-        ) {
-            window.minimumSize = Dimension(400, 620)
-            val state by TaskStore.state.collectAsState()
-            UphillTheme { App(state, VERSION, allowTwoPane = true) }
+        val state by TaskStore.state.collectAsState()
+        val navigator = remember { Navigator() }
+        val windowState = remember { placement.load() }
+        var open by remember { mutableStateOf(true) }
+        val wallpaper = IS_MAC && state.settings.desktopWallpaper
+
+        fun show() {
+            open = true
+            windowState.isMinimized = false
         }
+        fun close() {
+            placement.save(windowState)
+            // The wallpaper lives in this process, so closing the window must not end it.
+            if (wallpaper) open = false else exitApplication()
+        }
+
+        if (IS_MAC) {
+            LaunchedEffect(Unit) {
+                val desktop = Desktop.getDesktop()
+                desktop.addAppEventListener(AppReopenedListener { show() }) // a click on the Dock icon
+                desktop.setPreferencesHandler { // the app menu's Settings, Cmd+comma
+                    navigator.tab = 2
+                    show()
+                }
+                desktop.setQuitHandler { _, response ->
+                    placement.save(windowState)
+                    response.performQuit()
+                }
+            }
+            if (wallpaper) DesktopWallpaper()
+            // The open window ends focus sessions itself; without it, something still has to.
+            LaunchedEffect(open) {
+                while (!open) {
+                    TaskStore.settle()
+                    delay(1_000)
+                }
+            }
+        }
+
+        Window(
+            onCloseRequest = ::close,
+            visible = open,
+            title = "Uphill",
+            icon = if (IS_MAC) null else painterResource("icon.png"),
+            state = windowState,
+            onPreviewKeyEvent = { if (IS_MAC) false else shortcut(it, navigator) },
+        ) {
+            remember {
+                window.minimumSize = Dimension(400, 620)
+                if (IS_MAC) {
+                    // The scene runs to the top edge, under the close, minimise and zoom buttons.
+                    window.rootPane.putClientProperty("apple.awt.fullWindowContent", true)
+                    window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
+                    window.rootPane.putClientProperty("apple.awt.windowTitleVisible", false)
+                }
+            }
+            LaunchedEffect(open) { if (open) window.toFront() }
+            if (IS_MAC) MacMenus(state, navigator, ::close) { windowState.isMinimized = true }
+            UphillTheme(desktop = true) {
+                App(
+                    state, VERSION, allowTwoPane = true,
+                    navigator = navigator,
+                    topInset = if (IS_MAC) 28.dp else 0.dp,
+                    settingsExtras = { if (IS_MAC) WallpaperSettings(wallpaper) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FrameWindowScope.MacMenus(state: AppState, navigator: Navigator, onClose: () -> Unit, onMinimize: () -> Unit) {
+    MenuBar {
+        Menu("File") {
+            Item("New Task", shortcut = KeyShortcut(Key.N, meta = true)) { navigator.newTask() }
+            Separator()
+            Item("Close Window", shortcut = KeyShortcut(Key.W, meta = true), onClick = onClose)
+        }
+        Menu("Focus") {
+            val next = state.tasksOn(TaskStore.today()).firstOrNull { !it.done }
+            if (state.focus == null) {
+                Item("Start ${state.settings.focusMinutes}-Minute Focus", enabled = next != null, shortcut = KeyShortcut(Key.F, meta = true, shift = true)) {
+                    next?.let { TaskStore.startFocus(it.id, state.settings.focusMinutes) }
+                    navigator.tab = 1
+                }
+            } else {
+                Item("End Session", shortcut = KeyShortcut(Key.F, meta = true, shift = true)) { TaskStore.stopFocus() }
+            }
+        }
+        Menu("View") {
+            Item("Today", shortcut = KeyShortcut(Key.One, meta = true)) { navigator.tab = 0 }
+            Item("Focus", shortcut = KeyShortcut(Key.Two, meta = true)) { navigator.tab = 1 }
+            Separator()
+            CheckboxItem("Live Wallpaper", state.settings.desktopWallpaper) { TaskStore.setDesktopWallpaper(it) }
+        }
+        Menu("Window") {
+            Item("Minimize", shortcut = KeyShortcut(Key.M, meta = true), onClick = onMinimize)
+        }
+    }
+}
+
+/** The same shortcuts on Windows, where a menu bar would only get in the way. */
+private fun shortcut(event: KeyEvent, navigator: Navigator): Boolean {
+    if (event.type != KeyEventType.KeyDown || !event.isCtrlPressed || event.isAltPressed) return false
+    when (event.key) {
+        Key.N -> navigator.newTask()
+        Key.One -> navigator.tab = 0
+        Key.Two -> navigator.tab = 1
+        Key.Comma -> navigator.tab = 2
+        else -> return false
+    }
+    return true
+}
+
+/** Remembers the window's size and place between runs. */
+private class WindowPlacementFile(private val file: File) {
+    fun load(): WindowState {
+        val (w, h, x, y) = runCatching { file.readText().trim().split(" ").map { it.toInt() } }.getOrNull()?.takeIf { it.size == 4 }
+            ?: return WindowState(size = DpSize(1080.dp, 720.dp), position = WindowPosition(Alignment.Center))
+        val size = DpSize(w.coerceAtLeast(400).dp, h.coerceAtLeast(620).dp)
+        // The display it was on may be gone: its title bar must still be within reach.
+        val reachable = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+            .any { it.defaultConfiguration.bounds.contains(Rectangle(x + w / 2 - 50, y, 100, 28)) }
+        return WindowState(size = size, position = if (reachable) WindowPosition(x.dp, y.dp) else WindowPosition(Alignment.Center))
+    }
+
+    fun save(state: WindowState) {
+        val at = state.position
+        if (state.placement != WindowPlacement.Floating || !at.isSpecified) return
+        runCatching { file.writeText(listOf(state.size.width, state.size.height, at.x, at.y).joinToString(" ") { "${it.value.toInt()}" }) }
     }
 }
 

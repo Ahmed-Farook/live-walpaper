@@ -27,7 +27,8 @@ class ScenePath {
     fun close() { builder.closePath(); built = null }
 }
 
-fun fillPaint() = Paint().apply { isAntiAlias = true }
+/** Dithered: the glow is one huge gradient, which shows rings on a big screen otherwise. */
+fun fillPaint() = Paint().apply { isAntiAlias = true; isDither = true }
 
 fun strokePaint() = Paint().apply {
     isAntiAlias = true

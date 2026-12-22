@@ -79,11 +79,11 @@ fun PomodoroScreen(
             ScreenHeader("Focus", "Pushing one rock at a time")
             if (showScene) SceneCard(state, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(1.9f))
             Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
-                Ring(1f - left.toFloat() / total, Modifier.size(248.dp))
+                Ring(1f - left.toFloat() / total, Modifier.size(if (M.desktop) 220.dp else 248.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         "%d:%02d".format(left / 60_000, (left / 1000) % 60),
-                        style = Type.display.copy(fontSize = 56.sp, lineHeight = 60.sp, fontFeatureSettings = "tnum"),
+                        style = Type.display.copy(fontSize = if (M.desktop) 48.sp else 56.sp, lineHeight = 60.sp, fontFeatureSettings = "tnum"),
                         color = P.text,
                     )
                     Text("remaining", style = Type.caption, color = P.textSecondary)
@@ -122,7 +122,7 @@ fun PomodoroScreen(
                 open.forEach { t ->
                     val on = t.id == pick?.id
                     Row(
-                        Modifier.fillMaxWidth().clickable { selected = t.id }.padding(horizontal = 20.dp, vertical = 14.dp),
+                        Modifier.fillMaxWidth().clickable { selected = t.id }.padding(horizontal = 20.dp, vertical = M.rowPadding + 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Radio(on)
@@ -131,7 +131,7 @@ fun PomodoroScreen(
                             Text(t.weight.label, style = Type.caption, color = P.textSecondary)
                         }
                     }
-                    Divider(start = 60.dp)
+                    Divider(start = M.textStart)
                 }
                 SectionTitle("Length", modifier = Modifier.padding(top = 24.dp, bottom = 12.dp))
                 Segmented(
@@ -154,7 +154,7 @@ fun PomodoroScreen(
 @Composable
 private fun Radio(on: Boolean) {
     val ring = if (on) P.primary else P.textTertiary
-    Canvas(Modifier.size(22.dp)) {
+    Canvas(Modifier.size(M.check)) {
         val r = size.minDimension / 2
         if (on) {
             drawCircle(ring, r)

@@ -26,7 +26,8 @@ paper layers with contour lines in the foreground.
 The warnings appear because the apps aren't signed with a paid developer certificate. Older versions and
 notes are on the [releases page](https://github.com/Ahmed-Farook/uphill/releases).
 
-Each device keeps its own tasks: nothing is sent anywhere, and nothing syncs between them.
+Each device keeps its own tasks: they never leave it, and nothing syncs between them. The app's only use of the
+internet is to ask GitHub, about once a day, whether a newer version is out; if so, a banner at the top says what's new.
 
 ## What it does
 
@@ -36,7 +37,10 @@ Each device keeps its own tasks: nothing is sent anywhere, and nothing syncs bet
   timer runs, and the task completes when it ends.
 - **Settings**: warm lamp or light that follows the clock, focus length, tasks per day and, on Android, the
   live wallpaper on or off.
-- **Desktop**: a wide window keeps the scene in view beside your tasks; a narrow one looks like the phone app.
+- **Desktop**: a wide window fills one side with the scene; a narrow one looks like the phone app. New task is
+  Cmd+N on a Mac and Ctrl+N on Windows.
+- **Live wallpaper** (Mac): **Settings > Set as wallpaper** puts the climb behind your desktop icons on every
+  display. Your own wallpaper isn't changed; it is back as soon as you turn this off or quit Uphill.
 - **Live wallpaper** (Android): the same scene on your home screen. The boulder's height is your weighted progress
   for today. (Some phones, Samsung among them, only allow still pictures on the lock screen.)
 - **Task weight**: Light, Medium or Heavy (1, 2 or 3 units). A heavy task throws up a burst of dust.
@@ -68,7 +72,8 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it wi
 | `shared/…/ui/` | The screens: `App.kt` (tabs and the two-pane layout), Home, Focus and Settings, and `Theme.kt` (design tokens and components) |
 | `app/…/widget/TaskWidget.kt` | The home-screen widget |
 | `app/…/platform/`, `desktop/…/platform/` | What differs per system: drawing calls, haptics or sound, storage |
-| `desktop/…/Main.kt` | The desktop window |
+| `desktop/…/Main.kt` | The desktop window, Mac menus and shortcuts |
+| `desktop/…/Wallpaper.kt` | The live wallpaper on a Mac |
 
 ## Battery (Android)
 
@@ -78,7 +83,7 @@ the sky keeps up with the clock and the day resets at midnight. No alarms; the w
 ## Build for desktop
 
 `shared/` holds the tasks, the scene and the screens; `app/` (Android) and `desktop/` (Mac and Windows)
-both compile it and add only what their system needs. The live wallpaper and widget are Android only.
+both compile it and add only what their system needs. The home-screen widget is Android only, and the live wallpaper is on Android and Mac.
 
 ```
 ./gradlew :desktop:run          # try it
@@ -87,3 +92,13 @@ both compile it and add only what their system needs. The live wallpaper and wid
 ```
 
 The `Desktop` GitHub Actions workflow builds and tests all three installers.
+
+## Releasing
+
+Installed apps read the latest GitHub release to announce updates, so every release needs:
+
+- a tag like `v1.6.0`, newer than the last;
+- notes that **open with one short, plain sentence**, which is what the banner shows;
+- the four files under the exact names in the download table above.
+
+To see the banner, build an "old" app: `./gradlew :desktop:run -PappVersion=1.0.0`.

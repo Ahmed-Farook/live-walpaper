@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -13,13 +14,19 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.graphics.toAwtImage
+import com.uphill.app.data.AppState
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.Weight
+import com.uphill.app.scene.SceneAnimator
+import com.uphill.app.scene.SceneModel
+import com.uphill.app.scene.SceneRenderer
 import com.uphill.app.ui.App
+import com.uphill.app.ui.Navigator
 import com.uphill.app.ui.UphillTheme
 import java.io.File
 import java.nio.file.Files
 import javax.imageio.ImageIO
+import org.jetbrains.skia.Surface
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,10 +39,19 @@ class AppTest {
 
     @Test fun addTickFocusAndSave() {
         val folder = Files.createTempDirectory("uphill").toFile()
+        // Left by a power cut: an empty file, with a good copy from the last run beside it.
+        File(folder, "uphill.json").writeText("")
+        File(folder, "uphill.json.bak").writeText("""{"tasks":[{"id":1,"title":"Saved","date":"${TaskStore.today()}"}]}""")
         TaskStore.init(folder)
+        assertEquals(listOf("Saved"), TaskStore.state.value.tasks.map { it.title })
+        TaskStore.delete(1)
+
+        val navigator = Navigator()
         rule.setContent {
             val state by TaskStore.state.collectAsState()
-            UphillTheme { App(state, "test", allowTwoPane = true) }
+            UphillTheme(desktop = true) {
+                App(state, "test", allowTwoPane = true, navigator = navigator) { WallpaperSettings(state.settings.desktopWallpaper) }
+            }
         }
 
         rule.onNode(hasSetTextAction()).performTextInput("Buy milk")
@@ -62,7 +78,33 @@ class AppTest {
         rule.onNodeWithText("Every task is done today. Enjoy the view.").assertIsDisplayed()
         rule.onNodeWithText("Settings").performClick()
         rule.onNodeWithText("Tasks per day").assertIsDisplayed()
+        rule.onNodeWithText("Set as wallpaper").performClick()
+        assertTrue(TaskStore.state.value.settings.desktopWallpaper)
+        rule.onNodeWithText("Turn off live wallpaper").assertIsDisplayed()
         val out = File("build/app-test.png").apply { parentFile.mkdirs() }
         ImageIO.write(rule.onRoot().captureToImage().toAwtImage(), "png", out)
+
+        rule.onNodeWithText("Turn off live wallpaper").performClick()
+        assertTrue(!TaskStore.state.value.settings.desktopWallpaper)
+
+        // The menu's New Task, from another tab: straight to Home with the cursor in the field.
+        rule.runOnIdle { navigator.newTask() }
+        rule.waitUntil(3_000) { rule.onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().size == 1 }
+    }
+
+    /** The wallpaper repaints a whole display without the graphics chip, so it has to be quick about it. */
+    @Test fun wallpaperFramesAreFast() {
+        val surface = Surface.makeRasterN32Premul(1440, 900)
+        surface.canvas.scale(0.5f, 0.5f) // as it does while the boulder moves
+        val renderer = SceneRenderer()
+        val animator = SceneAnimator()
+        val state = AppState()
+        val times = List(20) {
+            val start = System.nanoTime()
+            renderer.draw(surface.canvas, 2880f, 1800f, animator.step(SceneModel.target(state), 0.03f).first)
+            (System.nanoTime() - start) / 1_000_000
+        }
+        println("wallpaper frame: ${times.sorted()[10]} ms")
+        assertTrue("$times", times.sorted()[10] < 100)
     }
 }

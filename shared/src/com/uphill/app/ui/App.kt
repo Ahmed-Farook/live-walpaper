@@ -1,5 +1,8 @@
 package com.uphill.app.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,12 +30,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.uphill.app.data.AppState
 import com.uphill.app.data.TaskStore
@@ -42,9 +51,28 @@ private data class Tab(val label: String, val icon: ImageVector)
 
 private val TABS = listOf(Tab("Home", Icons.Home), Tab("Focus", Icons.Timer), Tab("Settings", Icons.Tune))
 
+/** Which tab is open, held outside [App] so menus and shortcuts can change it too. */
+class Navigator(tab: Int = 0) {
+    var tab by mutableIntStateOf(tab)
+
+    /** Goes up each time something asks for the "Add a task" field. */
+    var addRequests by mutableIntStateOf(0)
+        private set
+
+    fun newTask() {
+        tab = 0
+        addRequests++
+    }
+
+    companion object {
+        val Saver = Saver<Navigator, Int>({ it.tab }, { Navigator(it) })
+    }
+}
+
 /**
  * The whole app. A phone, or a narrow window, gets one column with tabs at the bottom. With
- * [allowTwoPane] a wide window keeps the scene in view on the left and the current tab on the right.
+ * [allowTwoPane] a wide window fills its left side with the scene and shows the current tab on the
+ * right. [topInset] is the height of a title bar the content runs under.
  */
 @Composable
 fun App(
@@ -52,9 +80,10 @@ fun App(
     version: String,
     allowTwoPane: Boolean = false,
     showTabs: Boolean = true,
+    navigator: Navigator = rememberSaveable(saver = Navigator.Saver) { Navigator() },
+    topInset: Dp = 0.dp,
     settingsExtras: @Composable () -> Unit = {},
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
     var today by remember { mutableStateOf(TaskStore.today()) }
     var justFinished by remember { mutableStateOf<String?>(null) }
     val feedback = rememberFeedback()
@@ -75,27 +104,45 @@ fun App(
         }
     }
 
-    @Composable
-    fun Screen(showScene: Boolean) {
-        val padding = PaddingValues(0.dp)
-        when (tab) {
-            0 -> HomeScreen(state, today, padding, showScene, onFocus = { tab = 1 })
-            1 -> PomodoroScreen(state, today, padding, showScene, justFinished, onStart = { justFinished = null })
-            else -> SettingsScreen(state, padding, version, settingsExtras)
+    val addFocus = remember { FocusRequester() }
+    LaunchedEffect(navigator.addRequests) {
+        if (navigator.addRequests == 0) return@LaunchedEffect
+        // Home may still be on its way in, and has no field at all once the day is full.
+        repeat(10) {
+            withFrameNanos { }
+            if (runCatching { addFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            delay(30)
         }
     }
 
+    @Composable
+    fun Screen(showScene: Boolean) {
+        val padding = PaddingValues(0.dp)
+        Crossfade(navigator.tab, animationSpec = tween(160)) { tab -> when (tab) {
+            0 -> HomeScreen(state, today, padding, showScene, addFocus, onFocus = { navigator.tab = 1 })
+            1 -> PomodoroScreen(state, today, padding, showScene, justFinished, onStart = { justFinished = null })
+            else -> SettingsScreen(state, padding, version, settingsExtras)
+        } }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize().background(P.bg)) {
-        if (allowTwoPane && maxWidth >= 860.dp) {
+        if (allowTwoPane && maxWidth >= 780.dp) {
             Row(Modifier.fillMaxSize()) {
-                SideBar(tab) { tab = it }
-                SceneCard(state, Modifier.padding(vertical = 16.dp).weight(1f).fillMaxHeight()) { SceneLabel(state) }
-                Box(Modifier.width(420.dp).fillMaxHeight()) { Screen(showScene = false) }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    SceneView(state, Modifier.fillMaxSize())
+                    SceneCaption(state)
+                }
+                Column(Modifier.width(384.dp).fillMaxHeight().padding(top = topInset)) {
+                    TopTabs(navigator.tab) { navigator.tab = it }
+                    UpdateBanner(state, version)
+                    Box(Modifier.weight(1f)) { Screen(showScene = false) }
+                }
             }
         } else {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = topInset)) {
+                UpdateBanner(state, version)
                 Box(Modifier.weight(1f)) { Screen(showScene = true) }
-                if (showTabs) TabBar(tab) { tab = it }
+                if (showTabs) TabBar(navigator.tab) { navigator.tab = it }
             }
         }
     }
@@ -112,11 +159,23 @@ private fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** The same tabs down the left edge of a wide window. */
+/** The same tabs as a quiet row of words above the pane of a wide window. */
 @Composable
-private fun SideBar(selected: Int, onSelect: (Int) -> Unit) {
-    Column(Modifier.width(88.dp).fillMaxHeight().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TABS.forEachIndexed { i, t -> TabItem(t, i == selected, Modifier.fillMaxWidth().height(64.dp)) { onSelect(i) } }
+private fun TopTabs(selected: Int, onSelect: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        TABS.forEachIndexed { i, t ->
+            val on = i == selected
+            Text(
+                t.label,
+                style = Type.label,
+                color = animateColorAsState(if (on) P.text else P.textSecondary, tween(160)).value,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(animateColorAsState(if (on) P.surface else P.bg, tween(160)).value)
+                    .clickable { onSelect(i) }
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+            )
+        }
     }
 }
 

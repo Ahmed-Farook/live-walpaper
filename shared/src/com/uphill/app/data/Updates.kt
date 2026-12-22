@@ -1,0 +1,91 @@
+package com.uphill.app.data
+
+import com.uphill.app.platform.INSTALLER
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/** A newer release. [summary] is the first sentence of its notes on GitHub. */
+data class Update(val version: String, val summary: String, val url: String)
+
+/**
+ * Looks for a newer release on GitHub when the app opens and once a day while it stays open.
+ * It only reads the public release page: nothing about the user or their tasks is sent.
+ */
+object Updates {
+    private const val LATEST = "https://api.github.com/repos/Ahmed-Farook/uphill/releases/latest"
+    private const val DOWNLOAD = "https://github.com/Ahmed-Farook/uphill/releases/latest/download/"
+    private const val DAY = 24 * 60 * 60_000L
+
+    private val _available = MutableStateFlow<Update?>(null)
+    val available: StateFlow<Update?> = _available.asStateFlow()
+
+    private var checkedAt = 0L
+
+    /** Runs for as long as the app is on screen. [current] is the running version. */
+    suspend fun watch(current: String) {
+        if (numbers(current) == null) return // a development build
+        while (true) {
+            val wait = checkedAt + DAY - System.currentTimeMillis()
+            if (wait > 0) delay(wait)
+            val notes = withContext(Dispatchers.IO) { runCatching { fetch() }.getOrNull() }
+            if (notes == null) {
+                delay(DAY / 48) // offline, most likely: try again in half an hour
+                continue
+            }
+            checkedAt = System.currentTimeMillis()
+            _available.value = parse(notes, current)
+        }
+    }
+
+    private fun fetch(): String {
+        val connection = URL(LATEST).openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("User-Agent", "Uphill")
+        try {
+            return connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** The release described by GitHub's [json], if it is newer than [current] and has a file for this system. */
+    internal fun parse(json: String, current: String): Update? = runCatching {
+        val release = JSONObject(json)
+        val version = release.getString("tag_name").removePrefix("v")
+        if (!isNewer(version, current)) return null
+        val assets = release.getJSONArray("assets")
+        if ((0 until assets.length()).none { assets.getJSONObject(it).getString("name") == INSTALLER }) return null
+        Update(version, summary(release.optString("body")), DOWNLOAD + INSTALLER)
+    }.getOrNull()
+
+    internal fun isNewer(version: String, than: String): Boolean {
+        val a = numbers(version) ?: return false
+        val b = numbers(than) ?: return false
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val difference = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
+            if (difference != 0) return difference > 0
+        }
+        return false
+    }
+
+    private fun numbers(version: String): List<Int>? =
+        version.split(".").map { it.toIntOrNull() ?: return null }
+
+    /** The first line of plain text in the notes, without its Markdown. */
+    internal fun summary(notes: String): String {
+        val line = notes.lineSequence().map { it.trim() }
+            .firstOrNull { it.isNotEmpty() && it.first() !in "#|-*!<" || it.startsWith("**") }
+            ?: return "Improvements and fixes."
+        val plain = line.replace(Regex("\\[([^]]*)]\\([^)]*\\)"), "$1").replace(Regex("[*`_]"), "")
+        return if (plain.length <= 120) plain else plain.take(117).trimEnd() + "…"
+    }
+}
