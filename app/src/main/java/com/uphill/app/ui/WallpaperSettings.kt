@@ -7,16 +7,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,18 +25,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.uphill.app.BuildConfig
-import com.uphill.app.data.AppState
-import com.uphill.app.data.LightMode
-import com.uphill.app.data.TaskStore
 import com.uphill.app.wallpaper.UphillWallpaperService
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** The Android-only part of Settings: the live wallpaper and the home-screen widget. */
 @Composable
-fun SettingsScreen(state: AppState, contentPadding: PaddingValues) {
+fun WallpaperAndWidgetSettings() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var placement by remember { mutableStateOf(wallpaperPlacement(context)) }
@@ -50,7 +42,6 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues) {
         placement = wallpaperPlacement(context)
         onPauseOrDispose { }
     }
-    val settings = state.settings
 
     if (confirmOff) {
         AlertDialog(
@@ -77,23 +68,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues) {
         )
     }
 
-    Column(Modifier.fillMaxSize().background(P.bg).verticalScroll(rememberScrollState()).padding(contentPadding)) {
-        ScreenHeader("Settings")
-
-        Group("Scene light", "Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.") {
-            Segmented(
-                listOf(LightMode.LAMP, LightMode.CLOCK), settings.light,
-                { if (it == LightMode.LAMP) "Warm lamp" else "Follow the clock" },
-                { TaskStore.setLight(it) },
-            )
-        }
-        Group("Focus length") {
-            Segmented(FOCUS_LENGTHS, settings.focusMinutes, { "$it min" }, { TaskStore.setFocusMinutes(it) })
-        }
-        Group("Tasks per day", "A short list keeps the hill meaningful.") {
-            Segmented(listOf(3, 4, 5, 7), settings.dailyCap, { "$it" }, { TaskStore.setDailyCap(it) })
-        }
-
+    Column {
         Divider(start = 0.dp)
         SectionTitle("Live wallpaper", modifier = Modifier.padding(top = 24.dp, bottom = 6.dp))
         Text(
@@ -120,23 +95,6 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues) {
             style = Type.caption, color = P.textSecondary,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
-
-        Text(
-            "Uphill ${BuildConfig.VERSION_NAME}",
-            style = Type.small, color = P.textTertiary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 28.dp),
-        )
-    }
-}
-
-@Composable
-private fun Group(title: String, note: String? = null, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-        SectionTitle(title, modifier = Modifier.padding(bottom = 10.dp))
-        Column(Modifier.padding(horizontal = 16.dp)) { content() }
-        if (note != null) {
-            Text(note, style = Type.caption, color = P.textSecondary, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp))
-        }
     }
 }
 

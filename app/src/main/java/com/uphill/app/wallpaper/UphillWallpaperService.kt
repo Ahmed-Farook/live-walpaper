@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 import com.uphill.app.data.TaskStore
+import com.uphill.app.platform.init
 import com.uphill.app.scene.SceneAnimator
 import com.uphill.app.scene.SceneModel
 import com.uphill.app.scene.SceneRenderer

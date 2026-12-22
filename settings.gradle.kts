@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Uphill"
 include(":app")
+include(":desktop")

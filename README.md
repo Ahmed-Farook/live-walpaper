@@ -14,9 +14,16 @@ paper layers with contour lines in the foreground.
 
 ## Install
 
-Download the `.apk` from the [latest release](https://github.com/Ahmed-Farook/live-walpaper/releases/latest)
-and open it on an Android 8.0+ phone (allow installing from your browser or file manager when asked).
-Then open Uphill and tap **Set as wallpaper**.
+Everything is on the [latest release](https://github.com/Ahmed-Farook/live-walpaper/releases/latest).
+
+- **Android 8.0+**: download the `.apk` and open it (allow installing from your browser or file manager
+  when asked). Then open Uphill, go to **Settings** and tap **Set as wallpaper**.
+- **Mac**: open the `.dmg` and drag Uphill to Applications. It isn't notarized by Apple, so the first
+  time macOS blocks it: open **System Settings > Privacy & Security** and click **Open Anyway**.
+- **Windows**: run the `.exe` installer. It isn't signed, so SmartScreen warns: click **More info**, then
+  **Run anyway**.
+
+Each device keeps its own tasks; nothing is sent anywhere, and nothing syncs between them.
 
 ## What it does
 
@@ -48,10 +55,10 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it wi
 
 | Path | Role |
 |---|---|
-| `data/TaskStore.kt` | Single source of truth: tasks, summits and focus, saved as JSON; observed by app, wallpaper and widget |
-| `scene/SceneModel.kt` | Tasks + clock → what the scene should show (progress, mist, cairns) |
-| `scene/SceneAnimator.kt` | Eases the boulder toward its target; says when drawing can stop |
-| `scene/SceneRenderer.kt` | Draws everything on a `Canvas`; shared by the wallpaper and the in-app preview |
+| `shared: data/TaskStore.kt` | Single source of truth: tasks, summits and focus, saved as JSON; observed by app, wallpaper and widget |
+| `shared: scene/SceneModel.kt` | Tasks + clock → what the scene should show (progress, mist, cairns) |
+| `shared: scene/SceneAnimator.kt` | Eases the boulder toward its target; says when drawing can stop |
+| `shared: scene/SceneRenderer.kt` | Draws everything on a `Canvas`; shared by the wallpaper and the in-app preview |
 | `wallpaper/UphillWallpaperService.kt` | The live wallpaper; draws only while visible, about 30 fps while moving, otherwise once a minute |
 | `ui/` | Compose app: `HomeScreen`, `PomodoroScreen` (Focus tab), `SettingsScreen`, and `Theme.kt` (black-and-white design tokens, components, the `SceneCard`) |
 | `widget/TaskWidget.kt` | Glance home-screen widget |
@@ -60,3 +67,16 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it wi
 
 The wallpaper never draws while hidden. Once the boulder settles it redraws only once a minute, so
 the sky keeps up with the clock and the day resets at midnight. No alarms or background jobs.
+
+## Desktop
+
+`shared/` holds the tasks, the scene and the screens; `app/` (Android) and `desktop/` (Mac and Windows)
+both compile it and add only what their system needs. The live wallpaper and widget are Android only.
+
+```
+./gradlew :desktop:run          # try it
+./gradlew :desktop:test
+./gradlew :desktop:packageDmg   # on a Mac; packageExe on Windows
+```
+
+The `Desktop` GitHub Actions workflow builds and tests all three installers.

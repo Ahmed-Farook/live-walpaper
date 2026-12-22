@@ -13,8 +13,8 @@ android {
         applicationId = "com.uphill.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
     }
 
     buildTypes {
@@ -31,6 +31,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Code shared with the desktop app.
+    sourceSets["main"].kotlin.directories.add("../shared/src")
 
     buildFeatures {
         compose = true

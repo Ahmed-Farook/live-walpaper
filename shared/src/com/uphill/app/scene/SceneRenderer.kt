@@ -1,12 +1,15 @@
 package com.uphill.app.scene
 
-import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PointF
-import android.graphics.RadialGradient
-import android.graphics.Shader
+import com.uphill.app.platform.Canvas
+import com.uphill.app.platform.Paint
+import com.uphill.app.platform.PointF
+import com.uphill.app.platform.ScenePath
+import com.uphill.app.platform.clipPath
+import com.uphill.app.platform.drawPath
+import com.uphill.app.platform.fillPaint
+import com.uphill.app.platform.linearGradient
+import com.uphill.app.platform.radialGradient
+import com.uphill.app.platform.strokePaint
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -19,21 +22,18 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Draws the scene onto an Android [Canvas]; shared by the live wallpaper and the app.
+ * Draws the scene onto the platform's [Canvas]; shared by the Android app, its live wallpaper and
+ * the desktop app.
  *
  * Art direction: a backlit paper-cut lightbox. A warm light glows from behind the climber,
  * the slope is a dark cut-out against it, and stacked paper layers with contour lines fill
  * the foreground, each casting a soft shadow on the one behind.
  */
 class SceneRenderer {
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val path = Path()
-    private val layerPath = Path()
+    private val fill: Paint = fillPaint()
+    private val stroke: Paint = strokePaint()
+    private val path = ScenePath()
+    private val layerPath = ScenePath()
     private val stars = Random(7).let { r -> List(70) { Triple(r.nextFloat(), r.nextFloat() * 0.55f, r.nextFloat()) } }
     private val rain = Random(11).let { r -> List(70) { PointF(r.nextFloat(), r.nextFloat()) } }
 
@@ -74,7 +74,7 @@ class SceneRenderer {
     private fun drawBackdrop(c: Canvas, w: Float, h: Float, g: Geometry, light: Light, gx: Float, gy: Float) {
         fill.color = light.stops[4]
         c.drawRect(0f, 0f, w, h, fill)
-        fill.shader = RadialGradient(gx, gy, g.glowRadius, light.stops, GLOW_STOPS, Shader.TileMode.CLAMP)
+        fill.shader = radialGradient(gx, gy, g.glowRadius, light.stops, GLOW_STOPS)
         c.drawRect(0f, 0f, w, h, fill)
         fill.shader = null
     }
@@ -95,11 +95,9 @@ class SceneRenderer {
     }
 
     private fun drawVignette(c: Canvas, w: Float, h: Float) {
-        fill.shader = RadialGradient(
+        fill.shader = radialGradient(
             w / 2, h / 2, hypot(w, h) * 0.62f,
-            intArrayOf(0x00000000, 0x00000000, 0x99000000.toInt()), floatArrayOf(0f, 0.6f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+            intArrayOf(0x00000000, 0x00000000, 0x99000000.toInt()), floatArrayOf(0f, 0.6f, 1f))
         c.drawRect(0f, 0f, w, h, fill)
         fill.shader = null
     }
@@ -363,7 +361,7 @@ class SceneRenderer {
 
     /** A gentle nudge instead of a red badge: haze and drizzle when the afternoon has gone by untouched. */
     private fun drawMist(c: Canvas, w: Float, h: Float, f: Frame) {
-        fill.shader = LinearGradient(0f, h * 0.2f, 0f, h * 0.9f, 0x00B9AFA4, withAlpha(0xFFB9AFA4.toInt(), 0.34f * f.mist), Shader.TileMode.CLAMP)
+        fill.shader = linearGradient(0f, h * 0.2f, 0f, h * 0.9f, 0x00B9AFA4, withAlpha(0xFFB9AFA4.toInt(), 0.34f * f.mist))
         c.drawRect(0f, 0f, w, h, fill)
         fill.shader = null
         for (i in 0 until 4) {
@@ -371,8 +369,8 @@ class SceneRenderer {
             val cx = w * drift
             val cy = h * (0.4f + i * 0.1f)
             val rad = w * 0.45f
-            fill.shader = RadialGradient(cx, cy, rad, withAlpha(0xFFE1D8CC.toInt(), 0.16f * f.mist), 0x00E1D8CC, Shader.TileMode.CLAMP)
-            c.save(); c.scale(1f, 0.3f, cx, cy)
+            fill.shader = radialGradient(cx, cy, rad, withAlpha(0xFFE1D8CC.toInt(), 0.16f * f.mist), 0x00E1D8CC)
+            c.save(); c.translate(0f, cy * 0.7f); c.scale(1f, 0.3f)
             c.drawCircle(cx, cy, rad, fill)
             c.restore()
         }

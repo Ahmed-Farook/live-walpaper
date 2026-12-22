@@ -1,0 +1,59 @@
+# Builds the desktop installers. Each one can only be made on its own system, so this runs on
+# GitHub's Windows and Mac machines. The files appear under the run's "Artifacts".
+name: Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [desktop/**, shared/**, gradle/**, .github/workflows/desktop.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows, task: packageExe, file: "desktop/build/compose/binaries/main/exe/*.exe" }
+          - { os: macos-latest, name: mac-apple-silicon, task: packageDmg, file: "desktop/build/compose/binaries/main/dmg/*.dmg" }
+          - { os: macos-15-intel, name: mac-intel, task: packageDmg, file: "desktop/build/compose/binaries/main/dmg/*.dmg" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-configuration-cache :desktop:test :desktop:createDistributable :desktop:${{ matrix.task }}
+      - name: Launch the packaged Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:UPHILL_DATA = "$env:RUNNER_TEMP\uphill"
+          $p = Start-Process desktop\build\compose\binaries\main\app\Uphill\Uphill.exe -PassThru
+          Start-Sleep 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+          $i.Save("$pwd\desktop\build\launch.png")
+          if (-not (Get-Process Uphill -ErrorAction SilentlyContinue)) { throw "Uphill closed after launch" }
+          if (-not (Test-Path "$env:UPHILL_DATA\lock")) { throw "Uphill did not reach its data folder" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uphill-${{ matrix.name }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-${{ matrix.name }}
+          path: |
+            desktop/build/*.png
+            desktop/build/reports/tests

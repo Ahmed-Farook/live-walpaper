@@ -1,7 +1,5 @@
 package com.uphill.app.data
 
-import android.content.Context
-import com.uphill.app.widget.TaskWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,41 +9,51 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import androidx.glance.appwidget.updateAll
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.LocalDate
 
 /**
- * The single source of truth for tasks. The app, the live wallpaper and the widget all run in one
- * process and observe [state], so a check-off anywhere moves the boulder everywhere.
+ * The single source of truth for tasks, shared by the Android and desktop apps. On Android the app,
+ * the live wallpaper and the widget all run in one process and observe [state], so a check-off
+ * anywhere moves the boulder everywhere.
  * Persisted as a small JSON file; no database needed for a handful of tasks a day.
  */
 object TaskStore {
     private lateinit var file: File
-    private lateinit var appContext: Context
+    private var onChange: suspend () -> Unit = {}
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val saves = Channel<AppState>(Channel.CONFLATED)
+    private val saves = Channel<Unit>(Channel.CONFLATED)
 
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     private const val KEEP_DAYS = 45L
 
-    fun init(context: Context) {
+    /** Loads from [folder]; [onChange] runs in the background after every change. Later calls do nothing. */
+    @Synchronized
+    fun init(folder: File, onChange: suspend () -> Unit = {}) {
         if (::file.isInitialized) return
-        appContext = context.applicationContext
-        file = File(appContext.filesDir, "uphill.json")
+        this.onChange = onChange
+        folder.mkdirs()
+        file = File(folder, "uphill.json")
         _state.value = load()
         settle()
         scope.launch {
-            saves.receiveAsFlow().collect { s ->
-                val tmp = File(file.parentFile, "uphill.json.tmp")
-                tmp.writeText(encode(s).toString())
-                tmp.renameTo(file)
-            }
+            saves.receiveAsFlow().collect { runCatching { save() } }
         }
+    }
+
+    /** Writes the latest state now. The desktop app calls it on quit, when a background save may be pending. */
+    @Synchronized
+    fun save() {
+        val tmp = File(file.parentFile, "uphill.json.tmp")
+        tmp.writeText(encode(_state.value).toString())
+        // Unlike File.renameTo, this replaces an existing file on Windows too.
+        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
     fun today(): LocalDate = LocalDate.now()
@@ -127,8 +135,8 @@ object TaskStore {
         if (changed == before) return
         val next = withSummits(prune(changed))
         _state.value = next
-        saves.trySend(next)
-        scope.launch { runCatching { TaskWidget().updateAll(appContext) } }
+        saves.trySend(Unit)
+        scope.launch { runCatching { onChange() } }
     }
 
     /** Today counts as a summit when it has tasks and all of them are done. */

@@ -37,6 +37,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.appwidget.CheckboxDefaults
 import kotlin.math.roundToInt
 import com.uphill.app.data.TaskStore
+import com.uphill.app.platform.init
 import com.uphill.app.scene.SceneModel
 import com.uphill.app.ui.MainActivity
 
@@ -51,6 +52,7 @@ private fun fixed(c: Color) = ColorProvider(day = c, night = c)
 class TaskWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         TaskStore.init(context)
+        TaskStore.settle()
         provideContent { Content() }
     }
 

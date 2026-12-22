@@ -32,7 +32,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,29 +39,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uphill.app.data.AppState
 import com.uphill.app.data.TaskStore
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 
 val FOCUS_LENGTHS = listOf(15, 25, 45, 60)
 
+/**
+ * Focus on one task against the clock. [justFinished] is the title of a task whose session has just
+ * run out; the app shell watches the clock, so a session ends on time whichever tab is open.
+ */
 @Composable
-fun PomodoroScreen(state: AppState, contentPadding: PaddingValues) {
+fun PomodoroScreen(
+    state: AppState,
+    today: LocalDate,
+    contentPadding: PaddingValues,
+    showScene: Boolean,
+    justFinished: String?,
+    onStart: () -> Unit,
+) {
     val focus = state.focus
-    val tasks = state.tasksOn(TaskStore.today())
+    val tasks = state.tasksOn(today)
     val open = tasks.filter { !it.done }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var justFinished by remember { mutableStateOf<String?>(null) }
-    val view = LocalView.current
-
-    // Tick while the timer runs; settle() completes the task when time is up.
     LaunchedEffect(focus) {
         while (focus != null) {
             now = System.currentTimeMillis()
-            if (now >= focus.endsAt) {
-                justFinished = tasks.firstOrNull { it.id == focus.taskId }?.title
-                view.confirmHaptic()
-                TaskStore.settle()
-                break
-            }
             delay(250)
         }
     }
@@ -76,7 +77,7 @@ fun PomodoroScreen(state: AppState, contentPadding: PaddingValues) {
             val total = (focus.endsAt - focus.startedAt).coerceAtLeast(1)
             val left = (focus.endsAt - now).coerceAtLeast(0)
             ScreenHeader("Focus", "Pushing one rock at a time")
-            SceneCard(state, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(1.9f))
+            if (showScene) SceneCard(state, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(1.9f))
             Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
                 Ring(1f - left.toFloat() / total, Modifier.size(248.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -109,7 +110,7 @@ fun PomodoroScreen(state: AppState, contentPadding: PaddingValues) {
                 )
             }
             if (open.isEmpty()) {
-                SceneCard(state, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(1.6f))
+                if (showScene) SceneCard(state, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(1.6f))
                 Text(
                     if (tasks.isEmpty()) "Add a task on Home, then come back to focus on it."
                     else "Every task is done today. Enjoy the view.",
@@ -140,7 +141,7 @@ fun PomodoroScreen(state: AppState, contentPadding: PaddingValues) {
                 VSpace(28.dp)
                 PrimaryButton("Start ${state.settings.focusMinutes}-minute focus", Modifier.padding(horizontal = 16.dp)) {
                     pick?.let {
-                        justFinished = null
+                        onStart()
                         TaskStore.startFocus(it.id, state.settings.focusMinutes)
                     }
                 }

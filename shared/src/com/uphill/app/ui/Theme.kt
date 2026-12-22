@@ -1,8 +1,5 @@
 package com.uphill.app.ui
 
-import android.os.Build
-import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -267,7 +264,7 @@ fun IconBadge(icon: ImageVector, filled: Boolean, size: Dp = 40.dp, description:
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, tint = if (filled) P.onPrimary else P.text, modifier = Modifier.size(size * 0.5f))
+        Icon(icon, description, tint = if (filled) P.onPrimary else P.text, modifier = Modifier.size(size * 0.6f))
     }
 }
 
@@ -278,9 +275,3 @@ fun Divider(start: Dp = 20.dp) {
 
 @Composable
 fun VSpace(h: Dp) = Spacer(Modifier.height(h))
-
-fun View.confirmHaptic() {
-    performHapticFeedback(
-        if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY,
-    )
-}

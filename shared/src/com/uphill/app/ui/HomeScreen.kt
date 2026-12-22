@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -46,13 +46,15 @@ import com.uphill.app.data.AppState
 import com.uphill.app.data.Task
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.Weight
+import com.uphill.app.platform.rememberFeedback
 import com.uphill.app.scene.SceneModel
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
+/** Today's tasks. [showScene] is false when the scene has its own pane beside this one. */
 @Composable
-fun HomeScreen(state: AppState, contentPadding: PaddingValues, onFocus: (Long) -> Unit) {
-    val today = TaskStore.today()
+fun HomeScreen(state: AppState, today: LocalDate, contentPadding: PaddingValues, showScene: Boolean, onFocus: (Long) -> Unit) {
     val tasks = state.tasksOn(today)
     val leftovers = state.leftovers(today)
     val target = SceneModel.target(state)
@@ -71,19 +73,9 @@ fun HomeScreen(state: AppState, contentPadding: PaddingValues, onFocus: (Long) -
                 }
             }
         }
-        item {
-            SceneCard(state, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(1.4f)) {
-                Text(
-                    headline(target.total, target.done, target.progress),
-                    style = Type.label,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(14.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                )
+        if (showScene) {
+            item {
+                SceneCard(state, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(1.4f)) { SceneLabel(state) }
             }
         }
         if (tasks.isNotEmpty()) {
@@ -122,7 +114,7 @@ fun HomeScreen(state: AppState, contentPadding: PaddingValues, onFocus: (Long) -
         }
         items(tasks, key = { it.id }) { task ->
             TaskRow(task, focusing = state.focus?.taskId == task.id, onFocus = { onFocus(task.id) })
-            Divider(start = 76.dp)
+            Divider(start = 60.dp)
         }
         item {
             if (tasks.size < cap) AddTask()
@@ -134,6 +126,23 @@ fun HomeScreen(state: AppState, contentPadding: PaddingValues, onFocus: (Long) -
         }
         item { VSpace(16.dp) }
     }
+}
+
+/** The small dark label in the corner of the scene: how far up the hill today is. */
+@Composable
+fun BoxScope.SceneLabel(state: AppState) {
+    val target = SceneModel.target(state)
+    Text(
+        headline(target.total, target.done, target.progress),
+        style = Type.label,
+        color = Color.White,
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .padding(14.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.55f))
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    )
 }
 
 private fun headline(total: Int, done: Int, progress: Float): String = when {
@@ -157,21 +166,21 @@ private fun ProgressSegments(tasks: List<Task>, modifier: Modifier) {
 
 @Composable
 private fun TaskRow(task: Task, focusing: Boolean, onFocus: () -> Unit) {
-    val view = LocalView.current
+    val feedback = rememberFeedback()
     Row(
         Modifier
             .fillMaxWidth()
             .clickable {
-                if (!task.done) view.confirmHaptic()
+                if (!task.done) feedback.ticked()
                 TaskStore.toggle(task.id)
             }
             .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (task.done) {
-            IconBadge(Icons.Check, filled = true, description = "Done")
+            IconBadge(Icons.Check, filled = true, size = 24.dp, description = "Done")
         } else {
-            Box(Modifier.size(40.dp).border(2.dp, P.textTertiary, CircleShape).semantics { contentDescription = "Not done" })
+            Box(Modifier.size(24.dp).border(2.dp, P.textTertiary, CircleShape).semantics { contentDescription = "Not done" })
         }
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(

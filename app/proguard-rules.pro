@@ -1,3 +1,6 @@
-# Glance pulls in WorkManager, whose Room database is created by class name at startup.
-# Without this, R8 renames WorkDatabase_Impl and release builds crash on launch.
+# The widget runs on Glance and WorkManager, which create these by class name. Their own rules cover
+# this with android.r8.strictFullModeForKeepRules=false (gradle.properties); these make it explicit.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class * extends androidx.work.InputMerger { <init>(); }
+-keep class * extends androidx.work.ListenableWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
+-keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
