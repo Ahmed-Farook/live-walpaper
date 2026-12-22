@@ -1,6 +1,6 @@
 {
-  "tag_name": "v1.5.1",
-  "body": "Update notices now show up reliably on Mac and Windows.",
+  "tag_name": "v1.6.0",
+  "body": "Light and dark mode, widget colors, your own task and focus numbers, and a roomier desktop app.",
   "assets": [
     {
       "name": "Uphill-Android.apk"
