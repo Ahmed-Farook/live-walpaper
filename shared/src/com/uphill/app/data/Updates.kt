@@ -19,8 +19,14 @@ data class Update(val version: String, val summary: String, val url: String)
  * It only reads the public release page: nothing about the user or their tasks is sent.
  */
 object Updates {
-    private const val LATEST = "https://api.github.com/repos/Ahmed-Farook/uphill/releases/latest"
     private const val DOWNLOAD = "https://github.com/Ahmed-Farook/uphill/releases/latest/download/"
+
+    /** A file attached to each release, written by tools/update-json.sh. */
+    private const val FILE = DOWNLOAD + "update.json"
+
+    /** The same facts from GitHub's API, should a release lack the file. It only answers 60 times an hour per
+     *  address, and a mobile network shares one address between many phones, so it can't be the first choice. */
+    private const val API = "https://api.github.com/repos/Ahmed-Farook/uphill/releases/latest"
     private const val DAY = 24 * 60 * 60_000L
 
     private val _available = MutableStateFlow<Update?>(null)
@@ -34,7 +40,7 @@ object Updates {
         while (true) {
             val wait = checkedAt + DAY - System.currentTimeMillis()
             if (wait > 0) delay(wait)
-            val notes = withContext(Dispatchers.IO) { runCatching { fetch() }.getOrNull() }
+            val notes = withContext(Dispatchers.IO) { runCatching { fetch(FILE) }.recoverCatching { fetch(API) }.getOrNull() }
             if (notes == null) {
                 delay(DAY / 48) // offline, most likely: try again in half an hour
                 continue
@@ -44,11 +50,10 @@ object Updates {
         }
     }
 
-    private fun fetch(): String {
-        val connection = URL(LATEST).openConnection() as HttpURLConnection
+    private fun fetch(address: String): String {
+        val connection = URL(address).openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
-        connection.setRequestProperty("Accept", "application/vnd.github+json")
         connection.setRequestProperty("User-Agent", "Uphill")
         try {
             return connection.inputStream.bufferedReader().use { it.readText() }
@@ -57,7 +62,7 @@ object Updates {
         }
     }
 
-    /** The release described by GitHub's [json], if it is newer than [current] and has a file for this system. */
+    /** The release described by [json], if it is newer than [current] and has a file for this system. */
     internal fun parse(json: String, current: String): Update? = runCatching {
         val release = JSONObject(json)
         val version = release.getString("tag_name").removePrefix("v")

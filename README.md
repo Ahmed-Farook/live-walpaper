@@ -99,6 +99,7 @@ Installed apps read the latest GitHub release to announce updates, so every rele
 
 - a tag like `v1.6.0`, newer than the last;
 - notes that **open with one short, plain sentence**, which is what the banner shows;
-- the four files under the exact names in the download table above.
+- the four files under the exact names in the download table above;
+- an `update.json`, made with `tools/update-json.sh v1.6.0 notes.md > update.json`.
 
 To see the banner, build an "old" app: `./gradlew :desktop:run -PappVersion=1.0.0`.

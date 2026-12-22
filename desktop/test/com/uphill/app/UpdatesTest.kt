@@ -36,4 +36,15 @@ class UpdatesTest {
         assertEquals("Improvements and fixes.", Updates.summary("### Only headings"))
         assertEquals(118, Updates.summary("a".repeat(300)).length)
     }
+
+    /** What tools/update-json.sh writes must be what the app reads. */
+    @Test fun readsTheReleaseFile() {
+        val notes = java.io.File.createTempFile("notes", ".md").apply { writeText("Now with **hats**.\n\n### More\n") }
+        val script = java.io.File("../tools/update-json.sh")
+        org.junit.Assume.assumeFalse("needs a Unix shell", System.getProperty("os.name").startsWith("Windows"))
+        val json = ProcessBuilder(script.path, "v9.0.0", notes.path).start().inputStream.bufferedReader().readText()
+        val update = Updates.parse(json, "1.5.0")!!
+        assertEquals("9.0.0", update.version)
+        assertEquals("Now with hats.", update.summary)
+    }
 }
