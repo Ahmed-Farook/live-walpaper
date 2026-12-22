@@ -9,13 +9,19 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.graphics.toAwtImage
 import com.uphill.app.data.AppState
 import com.uphill.app.data.TaskStore
+import com.uphill.app.data.ThemeMode
 import com.uphill.app.data.Weight
 import com.uphill.app.scene.SceneAnimator
 import com.uphill.app.scene.SceneModel
@@ -49,8 +55,8 @@ class AppTest {
         val navigator = Navigator()
         rule.setContent {
             val state by TaskStore.state.collectAsState()
-            UphillTheme(desktop = true) {
-                App(state, "test", allowTwoPane = true, navigator = navigator) { WallpaperSettings(state.settings.desktopWallpaper) }
+            UphillTheme(state.settings.theme, desktop = true) {
+                App(state, "test", allowTwoPane = true, navigator = navigator) { WallpaperSettings(state.settings.desktopWallpaper, state.settings.lockScreen) }
             }
         }
 
@@ -77,8 +83,30 @@ class AppTest {
         rule.onNodeWithText("Focus").performClick()
         rule.onNodeWithText("Every task is done today. Enjoy the view.").assertIsDisplayed()
         rule.onNodeWithText("Settings").performClick()
-        rule.onNodeWithText("Tasks per day").assertIsDisplayed()
-        rule.onNodeWithText("Set as wallpaper").performClick()
+        rule.onNodeWithText("Dark").performClick()
+        assertEquals(ThemeMode.DARK, TaskStore.state.value.settings.theme)
+
+        // More than ten tasks is allowed, but only that comes with a warning.
+        val warning = hasText("overloaded", substring = true)
+        rule.onAllNodesWithText("Custom")[1].performScrollTo().performClick()
+        val cap = rule.onNodeWithContentDescription("Number of tasks")
+        cap.performTextReplacement("10")
+        rule.onNode(warning).assertDoesNotExist()
+        cap.performTextReplacement("12")
+        assertEquals(12, TaskStore.state.value.settings.dailyCap)
+        rule.onNode(warning).assertExists()
+        cap.performTextReplacement("0")
+        assertEquals(12, TaskStore.state.value.settings.dailyCap)
+
+        rule.onAllNodesWithText("Custom")[0].performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Number of minutes").performTextReplacement("90")
+        assertEquals(90, TaskStore.state.value.settings.focusMinutes)
+
+        // Every setting comes back after a restart.
+        TaskStore.setWidget(0xFFFFFF, 40)
+        TaskStore.save()
+        assertEquals(TaskStore.state.value.settings, TaskStore.decode(File(folder, "uphill.json"))!!.settings)
+        rule.onNodeWithText("Set as wallpaper").performScrollTo().performClick()
         assertTrue(TaskStore.state.value.settings.desktopWallpaper)
         rule.onNodeWithText("Turn off live wallpaper").assertIsDisplayed()
         val out = File("build/app-test.png").apply { parentFile.mkdirs() }

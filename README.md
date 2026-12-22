@@ -33,21 +33,24 @@ internet is to ask GitHub, about once a day, whether a newer version is out; if 
 
 - **Home**: the lightbox scene on top and today's tasks below. Tick a task and the climber pushes
   the boulder up in front of you.
-- **Focus**: pick a task and a length (15 to 60 minutes); the climber pushes slowly while the ring
+- **Focus**: pick a task and a length (up to three hours); the climber pushes slowly while the ring
   timer runs, and the task completes when it ends.
-- **Settings**: warm lamp or light that follows the clock, focus length, tasks per day and, on Android, the
+- **Settings**: light or dark mode, warm lamp or light that follows the clock, focus length, tasks per day, and the
   live wallpaper on or off.
 - **Desktop**: a wide window fills one side with the scene; a narrow one looks like the phone app. New task is
   Cmd+N on a Mac and Ctrl+N on Windows.
 - **Live wallpaper** (Mac): **Settings > Set as wallpaper** puts the climb behind your desktop icons on every
   display. Your own wallpaper isn't changed; it is back as soon as you turn this off or quit Uphill.
+  **Lock screen**, once that is on, also shows a still picture of the climb there. That one does replace your Mac's
+  wallpaper, and turning it off puts your picture back.
 - **Live wallpaper** (Android): the same scene on your home screen. The boulder's height is your weighted progress
   for today. (Some phones, Samsung among them, only allow still pictures on the lock screen.)
 - **Task weight**: Light, Medium or Heavy (1, 2 or 3 units). A heavy task throws up a burst of dust.
-- **Daily cap**: up to 5 tasks a day (3 to 7 in Settings). Unfinished tasks from earlier days can be carried over or let go.
+- **Daily cap**: 5 tasks a day, or any number you set. Above 10, Settings warns that it may be too much. Unfinished tasks from earlier days can be carried over or let go.
 - **Gentle nudge**: if nothing is done by mid-afternoon, mist and then drizzle roll in, instead of red badges.
 - **Streak horizon**: one cairn per fully finished day in the last 30 days.
-- **Home-screen widget** (Android): check off tasks without opening the app. The wallpaper reacts straight away.
+- **Home-screen widget** (Android): check off tasks without opening the app. The wallpaper reacts straight away. Pick its color
+  and opacity in Settings.
 
 ## Build for Android
 
@@ -100,7 +103,7 @@ Installed apps read the latest GitHub release to announce updates, so every rele
 - a tag like `v1.6.0`, newer than the last;
 - notes that **open with one short, plain sentence**, which is what the banner shows;
 - the four files under the exact names in the download table above;
-- an `update.json`, made with `tools/update-json.sh v1.6.0 notes.md > update.json`. Attach it to the release for
-  version 1.5.0, which looks there, and **once the release is public** commit it to `main`, where later versions look.
+- **once it is public**, an updated `update.json` on `main`, which is where the apps look:
+  `tools/update-json.sh v1.6.0 notes.md > update.json`. It doesn't belong on the release page.
 
 To see the banner, build an "old" app: `./gradlew :desktop:run -PappVersion=1.0.0`.

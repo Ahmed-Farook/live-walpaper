@@ -6,7 +6,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,16 +26,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            UphillTheme {
+            val state by TaskStore.state.collectAsStateWithLifecycle()
+            UphillTheme(state.settings.theme) {
                 // Status bar icons follow the theme: dark icons on white, light icons on black.
-                val dark = isSystemInDarkTheme()
+                val dark = P.dark
                 val bg = P.bg.toArgb()
                 DisposableEffect(dark) {
                     val style = if (dark) SystemBarStyle.dark(bg) else SystemBarStyle.light(bg, bg)
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                     onDispose { }
                 }
-                val state by TaskStore.state.collectAsStateWithLifecycle()
                 LifecycleResumeEffect(Unit) {
                     TaskStore.settle()
                     onPauseOrDispose { }
@@ -47,7 +46,7 @@ class MainActivity : ComponentActivity() {
                         BuildConfig.VERSION_NAME,
                         // The bar steps aside while the keyboard is up, so the field being typed in stays in view.
                         showTabs = !WindowInsets.isImeVisible,
-                        settingsExtras = { WallpaperAndWidgetSettings() },
+                        settingsExtras = { WallpaperAndWidgetSettings(state) },
                     )
                 }
             }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prints the update.json to attach to a release. Usage: tools/update-json.sh v1.6.0 notes.md > update.json
+# Prints the update.json to commit to main once a release is public. Usage: tools/update-json.sh v1.6.0 notes.md > update.json
 set -eu
 python3 - "$1" "$2" <<'PY'
 import json, sys

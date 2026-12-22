@@ -13,8 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.uphill.app.data.AppState
+import com.uphill.app.data.COMFORTABLE_TASKS_PER_DAY
 import com.uphill.app.data.LightMode
 import com.uphill.app.data.TaskStore
+import com.uphill.app.data.ThemeMode
 
 /** Settings common to every platform; [extras] adds what only one of them has. */
 @Composable
@@ -22,7 +24,14 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
     val settings = state.settings
     Column(Modifier.fillMaxSize().background(P.bg).verticalScroll(rememberScrollState()).padding(contentPadding)) {
         ScreenHeader("Settings")
-        // The wallpaper is a computer's most hidden feature, so it leads there.
+        Group("Appearance") {
+            Segmented(
+                ThemeMode.entries, settings.theme,
+                { when (it) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" } },
+                { TaskStore.setTheme(it) },
+            )
+        }
+        // The wallpaper is a computer's most hidden feature, so it comes early there.
         if (M.desktop) extras()
 
         Group("Scene light", "Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.") {
@@ -33,10 +42,17 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
             )
         }
         Group("Focus length") {
-            Segmented(FOCUS_LENGTHS, settings.focusMinutes, { "$it min" }, { TaskStore.setFocusMinutes(it) })
+            FocusLength(settings.focusMinutes)
         }
         Group("Tasks per day", "A short list keeps the hill meaningful.") {
-            Segmented(listOf(3, 4, 5, 7), settings.dailyCap, { "$it" }, { TaskStore.setDailyCap(it) })
+            NumberChoice(
+                listOf(3, 5, 7, COMFORTABLE_TASKS_PER_DAY), settings.dailyCap, { "$it" }, unit = "tasks", range = 1..99,
+                onSet = { TaskStore.setDailyCap(it) },
+                advice = {
+                    if (it <= COMFORTABLE_TASKS_PER_DAY) null
+                    else "That's a lot for one day. A long list can leave you feeling overloaded, so $COMFORTABLE_TASKS_PER_DAY or fewer usually works better."
+                },
+            )
         }
 
         if (!M.desktop) extras()

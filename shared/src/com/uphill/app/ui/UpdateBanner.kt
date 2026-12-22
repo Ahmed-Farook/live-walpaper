@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.uphill.app.data.AppState
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.Update
@@ -59,12 +60,15 @@ internal fun UpdateCard(update: Update, onClose: () -> Unit) {
     Row(
         Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth()
             .clip(RoundedCornerShape(M.corner + 2.dp)).background(P.surface)
-            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text("Version ${update.version} is here", style = Type.body.copy(fontWeight = FontWeight.Bold), color = P.text)
-            Text(update.summary, style = Type.caption, color = P.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                update.summary, style = Type.caption.copy(lineHeight = 19.sp), color = P.textSecondary,
+                maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+            )
         }
         PillButton("Update", primary = true) { runCatching { links.openUri(update.url) } }
         Box(

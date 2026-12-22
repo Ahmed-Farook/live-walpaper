@@ -21,6 +21,7 @@ import com.uphill.app.scene.SceneRenderer
 import com.uphill.app.ui.Group
 import com.uphill.app.ui.PrimaryButton
 import com.uphill.app.ui.SecondaryButton
+import com.uphill.app.ui.Segmented
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.GraphicsEnvironment
@@ -127,7 +128,7 @@ private class WallpaperWindow(screen: Screen) {
             SwingUtilities.invokeAndWait { view.paintImmediately(0, 0, view.width, view.height) }
             val focusing = TaskStore.state.value.focus != null
             when {
-                // A focus session lasts an hour at most; the boulder creeps up in small steps.
+                // In a focus session the boulder creeps up in small steps.
                 moving && focusing && !animator.moving -> { last = 0L; delay(5_000) }
                 moving -> { last = now; delay((33 - (System.nanoTime() - now) / 1_000_000).coerceAtLeast(1)) }
                 else -> { last = 0L; delay(60_000) }
@@ -178,7 +179,7 @@ private class Picture(val width: Int, val height: Int) {
 
 /** The Mac-only part of Settings. */
 @Composable
-fun WallpaperSettings(on: Boolean) {
+fun WallpaperSettings(on: Boolean, lockScreen: Boolean) {
     Group(
         "Live wallpaper",
         if (on) "Closing the window keeps the wallpaper going; quitting Uphill stops it. To have it back after a restart, " +
@@ -189,6 +190,15 @@ fun WallpaperSettings(on: Boolean) {
         Column(Modifier.fillMaxWidth()) {
             if (on) SecondaryButton("Turn off live wallpaper") { TaskStore.setDesktopWallpaper(false) }
             else PrimaryButton("Set as wallpaper") { TaskStore.setDesktopWallpaper(true) }
+        }
+    }
+    if (on) {
+        Group(
+            "Lock screen",
+            "Shows the climb there too, as a still picture that follows your progress. This replaces your Mac's own wallpaper; " +
+                "turning it off puts your picture back.",
+        ) {
+            Segmented(listOf(false, true), lockScreen, { if (it) "On" else "Off" }, { TaskStore.setLockScreen(it) })
         }
     }
 }

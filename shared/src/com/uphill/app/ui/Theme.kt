@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uphill.app.data.AppState
+import com.uphill.app.data.ThemeMode
 import com.uphill.app.scene.Frame
 import com.uphill.app.scene.SceneAnimator
 import com.uphill.app.scene.SceneModel
@@ -123,12 +124,12 @@ private val PhoneType = TypeScale(
 )
 
 private val DesktopType = TypeScale(
-    display = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, lineHeight = 32.sp),
-    title = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
-    body = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp),
-    caption = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, lineHeight = 17.sp),
-    small = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Normal),
-    label = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+    display = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, lineHeight = 36.sp),
+    title = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
+    body = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp),
+    caption = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Normal, lineHeight = 18.sp),
+    small = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal),
+    label = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
 )
 
 /** Sizes that depend on whether a finger or a pointer is doing the pressing. */
@@ -148,8 +149,8 @@ private val PhoneMetrics = Metrics(
 )
 
 private val DesktopMetrics = Metrics(
-    desktop = true, button = 38.dp, segment = 28.dp, field = 44.dp, fieldButton = 28.dp,
-    check = 20.dp, hit = 30.dp, rowPadding = 9.dp, corner = 9.dp,
+    desktop = true, button = 42.dp, segment = 32.dp, field = 50.dp, fieldButton = 32.dp,
+    check = 22.dp, hit = 34.dp, rowPadding = 12.dp, corner = 10.dp,
 )
 
 private val LocalType = staticCompositionLocalOf { PhoneType }
@@ -160,9 +161,10 @@ val M: Metrics @Composable get() = LocalMetrics.current
 
 /** [desktop] swaps in pointer-sized controls, smaller type, and hover shading instead of ripples. */
 @Composable
-fun UphillTheme(desktop: Boolean = false, content: @Composable () -> Unit) {
+fun UphillTheme(mode: ThemeMode = ThemeMode.SYSTEM, desktop: Boolean = false, content: @Composable () -> Unit) {
+    val dark = if (mode == ThemeMode.SYSTEM) isSystemInDarkTheme() else mode == ThemeMode.DARK
     val palette = when {
-        !isSystemInDarkTheme() -> Light
+        !dark -> Light
         desktop -> DesktopDark
         else -> Dark
     }
@@ -389,7 +391,7 @@ fun IconBadge(icon: ImageVector, filled: Boolean, size: Dp = 40.dp, description:
 
 @Composable
 fun Divider(start: Dp = 20.dp) {
-    Box(Modifier.fillMaxWidth().padding(start = start).height(1.dp).background(P.divider))
+    Box(Modifier.fillMaxWidth().padding(start = start, end = if (M.desktop) 20.dp else 0.dp).height(1.dp).background(P.divider))
 }
 
 @Composable

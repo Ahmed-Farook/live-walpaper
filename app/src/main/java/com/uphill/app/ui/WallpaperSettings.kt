@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.uphill.app.data.AppState
 import com.uphill.app.wallpaper.UphillWallpaperService
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 /** The Android-only part of Settings: the live wallpaper and the home-screen widget. */
 @Composable
-fun WallpaperAndWidgetSettings() {
+fun WallpaperAndWidgetSettings(state: AppState) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var placement by remember { mutableStateOf(wallpaperPlacement(context)) }
@@ -95,6 +96,7 @@ fun WallpaperAndWidgetSettings() {
             style = Type.caption, color = P.textSecondary,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
+        WidgetLook(state)
     }
 }
 

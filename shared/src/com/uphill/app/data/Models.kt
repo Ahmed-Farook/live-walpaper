@@ -35,12 +35,21 @@ data class FocusSession(
 /** How the scene is lit: a fixed warm lamp like a paper lightbox, or light that follows the clock. */
 enum class LightMode { LAMP, CLOCK }
 
+/** The colours of the app itself: the system's choice, or always one of the two. */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
 data class Settings(
+    val theme: ThemeMode = ThemeMode.SYSTEM,
     val light: LightMode = LightMode.LAMP,
     val focusMinutes: Int = 25,
     val dailyCap: Int = MAX_TASKS_PER_DAY,
     /** Mac only: show the live scene behind the desktop icons. Android asks the system instead. */
     val desktopWallpaper: Boolean = false,
+    /** Mac only: also keep a still of the scene as the system wallpaper, which the lock screen shows. */
+    val lockScreen: Boolean = false,
+    /** Android only: the home-screen widget's background, as RRGGBB, and how solid it is in percent. */
+    val widgetColor: Int = 0x140C07,
+    val widgetOpacity: Int = 100,
     /** The version whose update banner was closed; only a newer one shows it again. */
     val dismissedUpdate: String = "",
 )
@@ -75,4 +84,8 @@ data class AppState(
     }
 }
 
+/** The cap until the user picks another. */
 const val MAX_TASKS_PER_DAY = 5
+
+/** A day can hold more than this, but Settings says why it may not be a good idea. */
+const val COMFORTABLE_TASKS_PER_DAY = 10

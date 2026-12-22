@@ -42,7 +42,13 @@ import com.uphill.app.data.TaskStore
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 
-val FOCUS_LENGTHS = listOf(15, 25, 45, 60)
+private val FOCUS_LENGTHS = listOf(15, 25, 45, 60)
+
+/** The usual lengths, or any other up to three hours. */
+@Composable
+fun FocusLength(minutes: Int, modifier: Modifier = Modifier) = NumberChoice(
+    FOCUS_LENGTHS, minutes, { "$it min" }, unit = "minutes", range = 1..180, onSet = { TaskStore.setFocusMinutes(it) }, modifier = modifier,
+)
 
 /**
  * Focus on one task against the clock. [justFinished] is the title of a task whose session has just
@@ -134,10 +140,7 @@ fun PomodoroScreen(
                     Divider(start = M.textStart)
                 }
                 SectionTitle("Length", modifier = Modifier.padding(top = 24.dp, bottom = 12.dp))
-                Segmented(
-                    FOCUS_LENGTHS, state.settings.focusMinutes, { "$it min" }, { TaskStore.setFocusMinutes(it) },
-                    Modifier.padding(horizontal = 16.dp),
-                )
+                FocusLength(state.settings.focusMinutes, Modifier.padding(horizontal = 16.dp))
                 VSpace(28.dp)
                 PrimaryButton("Start ${state.settings.focusMinutes}-minute focus", Modifier.padding(horizontal = 16.dp)) {
                     pick?.let {

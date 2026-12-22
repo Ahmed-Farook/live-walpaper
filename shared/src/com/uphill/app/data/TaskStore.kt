@@ -120,6 +120,13 @@ object TaskStore {
 
     fun setDailyCap(cap: Int) = update { it.copy(settings = it.settings.copy(dailyCap = cap)) }
 
+    fun setTheme(theme: ThemeMode) = update { it.copy(settings = it.settings.copy(theme = theme)) }
+
+    fun setWidget(color: Int, opacity: Int) =
+        update { it.copy(settings = it.settings.copy(widgetColor = color, widgetOpacity = opacity)) }
+
+    fun setLockScreen(on: Boolean) = update { it.copy(settings = it.settings.copy(lockScreen = on)) }
+
     fun dismissUpdate(version: String) = update { it.copy(settings = it.settings.copy(dismissedUpdate = version)) }
 
     fun setDesktopWallpaper(on: Boolean) = update { it.copy(settings = it.settings.copy(desktopWallpaper = on)) }
@@ -194,11 +201,16 @@ object TaskStore {
             FocusSession(it.getLong("taskId"), it.getLong("startedAt"), it.getLong("endsAt"))
         }
         val settings = json.optJSONObject("settings")?.let {
+            val plain = Settings()
             Settings(
+                theme = runCatching { ThemeMode.valueOf(it.optString("theme")) }.getOrDefault(plain.theme),
                 light = runCatching { LightMode.valueOf(it.optString("light")) }.getOrDefault(LightMode.LAMP),
                 focusMinutes = it.optInt("focusMinutes", 25),
                 dailyCap = it.optInt("dailyCap", MAX_TASKS_PER_DAY),
                 desktopWallpaper = it.optBoolean("desktopWallpaper"),
+                lockScreen = it.optBoolean("lockScreen"),
+                widgetColor = it.optInt("widgetColor", plain.widgetColor),
+                widgetOpacity = it.optInt("widgetOpacity", plain.widgetOpacity),
                 dismissedUpdate = it.optString("dismissedUpdate"),
             )
         } ?: Settings()
@@ -216,10 +228,14 @@ object TaskStore {
         })
         put("summits", JSONArray(s.summits.sorted()))
         put("settings", JSONObject().apply {
+            put("theme", s.settings.theme.name)
             put("light", s.settings.light.name)
             put("focusMinutes", s.settings.focusMinutes)
             put("dailyCap", s.settings.dailyCap)
             put("desktopWallpaper", s.settings.desktopWallpaper)
+            put("lockScreen", s.settings.lockScreen)
+            put("widgetColor", s.settings.widgetColor)
+            put("widgetOpacity", s.settings.widgetOpacity)
             put("dismissedUpdate", s.settings.dismissedUpdate)
         })
         s.focus?.let { f ->

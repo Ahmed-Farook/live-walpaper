@@ -13,9 +13,9 @@ android {
         applicationId = "com.uphill.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
+        versionCode = 8
         // -PappVersion=1.0.0 builds an "old" app, to see the update banner.
-        versionName = providers.gradleProperty("appVersion").getOrElse("1.5.1")
+        versionName = providers.gradleProperty("appVersion").getOrElse("1.6.0")
     }
 
     buildTypes {

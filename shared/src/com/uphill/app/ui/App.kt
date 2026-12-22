@@ -127,12 +127,15 @@ fun App(
 
     BoxWithConstraints(Modifier.fillMaxSize().background(P.bg)) {
         if (allowTwoPane && maxWidth >= 780.dp) {
+            // The tasks are what gets used, so they take the larger share.
+            val pane = (maxWidth * 0.58f).coerceIn(440.dp, 860.dp)
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     SceneView(state, Modifier.fillMaxSize())
                     SceneCaption(state)
                 }
-                Column(Modifier.width(384.dp).fillMaxHeight().padding(top = topInset)) {
+                // The window's buttons sit over the scene, so nothing here has to make room for a title bar.
+                Column(Modifier.width(pane).fillMaxHeight()) {
                     TopTabs(navigator.tab) { navigator.tab = it }
                     UpdateBanner(state, version)
                     Box(Modifier.weight(1f)) { Screen(showScene = false) }
@@ -162,18 +165,18 @@ private fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
 /** The same tabs as a quiet row of words above the pane of a wide window. */
 @Composable
 private fun TopTabs(selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TABS.forEachIndexed { i, t ->
             val on = i == selected
             Text(
                 t.label,
-                style = Type.label,
+                style = Type.title,
                 color = animateColorAsState(if (on) P.text else P.textSecondary, tween(160)).value,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(animateColorAsState(if (on) P.surface else P.bg, tween(160)).value)
                     .clickable { onSelect(i) }
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
             )
         }
     }

@@ -42,7 +42,9 @@ import java.io.RandomAccessFile
 import java.nio.channels.FileLock
 import javax.swing.JOptionPane
 import kotlin.system.exitProcess
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private val VERSION = System.getProperty("uphill.version") ?: "dev"
 
@@ -90,6 +92,9 @@ fun main() {
                 }
             }
             if (wallpaper) DesktopWallpaper()
+            val lockScreen = remember { LockScreen(folder) }
+            val onLockScreen = wallpaper && state.settings.lockScreen
+            LaunchedEffect(onLockScreen) { withContext(Dispatchers.IO) { lockScreen.run(onLockScreen) } }
             // The open window ends focus sessions itself; without it, something still has to.
             LaunchedEffect(open) {
                 while (!open) {
@@ -118,12 +123,12 @@ fun main() {
             }
             LaunchedEffect(open) { if (open) window.toFront() }
             if (IS_MAC) MacMenus(state, navigator, ::close) { windowState.isMinimized = true }
-            UphillTheme(desktop = true) {
+            UphillTheme(state.settings.theme, desktop = true) {
                 App(
                     state, VERSION, allowTwoPane = true,
                     navigator = navigator,
                     topInset = if (IS_MAC) 28.dp else 0.dp,
-                    settingsExtras = { if (IS_MAC) WallpaperSettings(wallpaper) },
+                    settingsExtras = { if (IS_MAC) WallpaperSettings(wallpaper, state.settings.lockScreen) },
                 )
             }
         }
