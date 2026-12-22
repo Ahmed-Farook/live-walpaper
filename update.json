@@ -1,18 +1,22 @@
 {
-  "tag_name": "v1.6.1",
-  "body": "More reliable update notices, on top of the light mode and widget colors from 1.6.0.",
+  "tag_name": "v1.7.0",
+  "body": "Updates now install inside the app, and there's a widget for your Mac desktop.",
   "assets": [
     {
-      "name": "Uphill-Android.apk"
+      "name": "Uphill-Android.apk",
+      "digest": "sha256:45effd80806115a6d42395ac49dd0f7bc8c89b56b7f4cba3cde3bb80bc42645b"
     },
     {
-      "name": "Uphill-Windows.exe"
+      "name": "Uphill-Windows.exe",
+      "digest": "sha256:1183b7351b16fd6dd17a1defd67cee58e234f94965eb0d4d4f1e7fe7942b1f14"
     },
     {
-      "name": "Uphill-Mac-Apple-Silicon.dmg"
+      "name": "Uphill-Mac-Apple-Silicon.dmg",
+      "digest": "sha256:c96354971aa35a4ac8834e421911df399555a21a6b467d20e39d4a9d0e169844"
     },
     {
-      "name": "Uphill-Mac-Intel.dmg"
+      "name": "Uphill-Mac-Intel.dmg",
+      "digest": "sha256:ef91ea5109062ffe5a7372f3abb5a1d830ede20c23c9ade0858b93cdadcd424c"
     }
   ]
 }
