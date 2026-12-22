@@ -37,6 +37,17 @@ class UpdatesTest {
         assertEquals(118, Updates.summary("a".repeat(300)).length)
     }
 
+    @Test fun retriesSoonThenLessOften() {
+        assertEquals(listOf(1L, 2L, 4L, 8L, 16L, 30L, 30L), (0..6).map { Updates.retryDelay(it) / 60_000 })
+        assertEquals(30L, Updates.retryDelay(1000) / 60_000)
+    }
+
+    @Test fun readsOnlyASuccessfulAnswer() {
+        assertEquals("{}\r\n\r\nx", Updates.body("HTTP/1.1 200 OK\r\nA: b\r\n\r\n{}\r\n\r\nx"))
+        assertTrue(runCatching { Updates.body("HTTP/1.1 404 Not Found\r\n\r\n404") }.isFailure)
+        assertTrue(runCatching { Updates.body("") }.isFailure)
+    }
+
     /** What tools/update-json.sh writes must be what the app reads. */
     @Test fun readsTheReleaseFile() {
         val notes = java.io.File.createTempFile("notes", ".md").apply { writeText("Now with **hats**.\n\n### More\n") }
