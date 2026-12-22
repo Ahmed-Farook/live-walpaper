@@ -18,13 +18,13 @@ paper layers with contour lines in the foreground.
 
 | System | Download | First time you open it |
 |---|---|---|
-| **Android** 8.0+ | [Uphill-Android.apk](https://github.com/Ahmed-Farook/live-walpaper/releases/latest/download/Uphill-Android.apk) | Allow installing from your browser or file manager when asked. Then go to **Settings** in Uphill and tap **Set as wallpaper**. |
-| **Windows** 10 or 11, 64-bit | [Uphill-Windows.exe](https://github.com/Ahmed-Farook/live-walpaper/releases/latest/download/Uphill-Windows.exe) | If SmartScreen warns, click **More info**, then **Run anyway**. |
-| **Mac**, Apple silicon (M1 or later) | [Uphill-Mac-Apple-Silicon.dmg](https://github.com/Ahmed-Farook/live-walpaper/releases/latest/download/Uphill-Mac-Apple-Silicon.dmg) | Drag Uphill to Applications. If macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**. |
-| **Mac**, Intel | [Uphill-Mac-Intel.dmg](https://github.com/Ahmed-Farook/live-walpaper/releases/latest/download/Uphill-Mac-Intel.dmg) | Same as above. |
+| **Android** 8.0+ | [Uphill-Android.apk](https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Android.apk) | Allow installing from your browser or file manager when asked. Then go to **Settings** in Uphill and tap **Set as wallpaper**. |
+| **Windows** 10 or 11, 64-bit | [Uphill-Windows.exe](https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Windows.exe) | If SmartScreen warns, click **More info**, then **Run anyway**. |
+| **Mac**, Apple silicon (M1 or later) | [Uphill-Mac-Apple-Silicon.dmg](https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Mac-Apple-Silicon.dmg) | Drag Uphill to Applications. If macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**. |
+| **Mac**, Intel | [Uphill-Mac-Intel.dmg](https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Mac-Intel.dmg) | Same as above. |
 
 The warnings appear because the apps aren't signed with a paid developer certificate. Older versions and
-notes are on the [releases page](https://github.com/Ahmed-Farook/live-walpaper/releases).
+notes are on the [releases page](https://github.com/Ahmed-Farook/uphill/releases).
 
 Each device keeps its own tasks: nothing is sent anywhere, and nothing syncs between them.
 
