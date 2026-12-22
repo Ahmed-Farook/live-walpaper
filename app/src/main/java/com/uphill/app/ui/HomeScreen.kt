@@ -2,13 +2,15 @@ package com.uphill.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,14 +19,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,196 +33,227 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.uphill.app.data.AppState
 import com.uphill.app.data.Task
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.Weight
 import com.uphill.app.scene.SceneModel
+import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 @Composable
-fun HomeScreen(state: AppState, contentPadding: PaddingValues, onFocus: () -> Unit) {
+fun HomeScreen(state: AppState, contentPadding: PaddingValues, onFocus: (Long) -> Unit) {
     val today = TaskStore.today()
     val tasks = state.tasksOn(today)
     val leftovers = state.leftovers(today)
     val target = SceneModel.target(state)
     val cap = state.settings.dailyCap
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    LazyColumn(Modifier.fillMaxSize().background(P.bg), contentPadding = contentPadding) {
         item {
-            Lightbox(state, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp).fillMaxWidth().aspectRatio(1.3f))
+            ScreenHeader("Today", today.format(DateTimeFormatter.ofPattern("EEEE, MMMM d"))) {
+                if (target.streak > 0) {
+                    Text(
+                        "${target.streak}-day streak",
+                        style = Type.label,
+                        color = P.text,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(P.surface).padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+            }
         }
         item {
-            Row(Modifier.padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(statusLine(target.total, target.done, target.progress), color = Cream.copy(alpha = 0.85f), fontSize = 14.sp)
-                Spacer(Modifier.weight(1f))
-                if (target.streak > 0) Text("${target.streak}-day streak", color = Amber, fontSize = 13.sp)
+            SceneCard(state, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(1.4f)) {
+                Text(
+                    headline(target.total, target.done, target.progress),
+                    style = Type.label,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(14.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                )
             }
+        }
+        if (tasks.isNotEmpty()) {
+            item { ProgressSegments(tasks, Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) }
+        } else {
+            item { VSpace(14.dp) }
         }
 
         if (leftovers.isNotEmpty()) {
             item {
                 Column(
-                    Modifier
-                        .padding(horizontal = 16.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Surface)
-                        .border(1.dp, Line, RoundedCornerShape(16.dp))
-                        .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                    Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp)).background(P.surface).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("${leftovers.size} unfinished from before", color = Cream, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("The boulder starts each day in the valley.", color = Muted, fontSize = 13.sp)
-                    Row {
-                        TextButton(onClick = { TaskStore.carryOver() }) { Text("Carry over", color = Amber) }
-                        TextButton(onClick = { TaskStore.dismissLeftovers() }) { Text("Let go", color = Muted) }
+                    Text("${leftovers.size} unfinished from before", style = Type.body.copy(fontWeight = FontWeight.Bold), color = P.text)
+                    Text("Bring them into today, or let them go.", style = Type.caption, color = P.textSecondary)
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton("Carry over", primary = true) { TaskStore.carryOver() }
+                        PillButton("Let go", primary = false) { TaskStore.dismissLeftovers() }
                     }
                 }
             }
         }
 
-        item {
-            Row(Modifier.padding(horizontal = 22.dp).padding(top = 10.dp), verticalAlignment = Alignment.Bottom) {
-                Text("TASKS", style = Heading)
-                Spacer(Modifier.weight(1f))
-                Text("${tasks.size} / $cap", color = Muted, fontSize = 14.sp)
-            }
-        }
+        item { SectionTitle("Tasks", "${tasks.size} of $cap", Modifier.padding(top = 6.dp, bottom = 4.dp)) }
 
         if (tasks.isEmpty()) {
             item {
                 Text(
-                    "Pick a few rocks for today: the things that would make it a good day.",
-                    color = Muted, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 22.dp),
+                    "What would make today a good day? Add up to $cap.",
+                    style = Type.caption, color = P.textSecondary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
         }
-
         items(tasks, key = { it.id }) { task ->
-            TaskRow(task, focusing = state.focus?.taskId == task.id, onFocus = onFocus)
+            TaskRow(task, focusing = state.focus?.taskId == task.id, onFocus = { onFocus(task.id) })
+            Divider(start = 76.dp)
         }
-
         item {
             if (tasks.size < cap) AddTask()
             else Text(
-                "That's a full hill. Finish these before adding more.",
-                color = Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 22.dp),
+                "Today's hill is full. Finish these first.",
+                style = Type.caption, color = P.textSecondary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
             )
         }
-        item { Spacer(Modifier.height(12.dp)) }
+        item { VSpace(16.dp) }
     }
 }
 
-private fun statusLine(total: Int, done: Int, progress: Float): String = when {
-    total == 0 -> "The boulder rests in the valley."
-    done == total -> "Summit. Enjoy the view."
-    else -> "$done of $total done · ${(progress * 100).roundToInt()}% up the hill"
+private fun headline(total: Int, done: Int, progress: Float): String = when {
+    total == 0 -> "Resting in the valley"
+    done == total -> "Summit reached"
+    else -> "${(progress * 100).roundToInt()}% up · $done of $total done"
+}
+
+/** One segment per task, as wide as its weight; filled when done. */
+@Composable
+private fun ProgressSegments(tasks: List<Task>, modifier: Modifier) {
+    Row(modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        tasks.forEach { t ->
+            Box(
+                Modifier.weight(t.weight.units.toFloat()).height(6.dp).clip(RoundedCornerShape(3.dp))
+                    .background(if (t.done) P.accent else P.surfaceStrong),
+            )
+        }
+    }
 }
 
 @Composable
 private fun TaskRow(task: Task, focusing: Boolean, onFocus: () -> Unit) {
     val view = LocalView.current
     Row(
-        modifier = Modifier
-            .padding(horizontal = 16.dp)
+        Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Surface)
-            .border(1.dp, if (focusing) Amber else Line, RoundedCornerShape(16.dp))
             .clickable {
                 if (!task.done) view.confirmHaptic()
                 TaskStore.toggle(task.id)
             }
-            .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // A round check, filled amber when done.
-        Box(
-            Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(if (task.done) Amber else Surface)
-                .border(2.dp, if (task.done) Amber else Muted, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (task.done) Text("✓", color = Bg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        if (task.done) {
+            IconBadge(Icons.Check, filled = true, description = "Done")
+        } else {
+            Box(Modifier.size(40.dp).border(2.dp, P.textTertiary, CircleShape).semantics { contentDescription = "Not done" })
         }
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(
                 task.title,
-                color = if (task.done) Muted else Cream,
-                fontSize = 16.sp,
+                style = Type.body,
+                color = if (task.done) P.textTertiary else P.text,
                 textDecoration = if (task.done) TextDecoration.LineThrough else null,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (focusing) "${task.weight.label} rock · focusing" else "${task.weight.label} rock",
-                color = if (focusing) Amber else Muted,
-                fontSize = 12.sp,
-                modifier = Modifier.clickable(enabled = !task.done) {
-                    if (focusing) onFocus()
-                    else TaskStore.setWeight(task.id, Weight.entries[(task.weight.ordinal + 1) % Weight.entries.size])
+                when {
+                    focusing -> "Focusing now"
+                    else -> task.weight.label
+                },
+                style = Type.caption,
+                color = if (focusing) P.accent else P.textSecondary,
+                modifier = Modifier.clickable(enabled = !task.done && !focusing) {
+                    TaskStore.setWeight(task.id, Weight.entries[(task.weight.ordinal + 1) % Weight.entries.size])
                 },
             )
         }
-        Text(
-            "✕",
-            color = Muted,
-            modifier = Modifier.clip(CircleShape).clickable { TaskStore.delete(task.id) }.padding(12.dp),
-        )
+        if (!task.done) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable(onClick = onFocus), contentAlignment = Alignment.Center) {
+                Icon(Icons.Play, "Focus on this task", tint = if (focusing) P.accent else P.text, modifier = Modifier.size(22.dp))
+            }
+        }
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { TaskStore.delete(task.id) }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Close, "Delete", tint = P.textTertiary, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
+/**
+ * One grey bar, like Uber's "Where to?" box: type the task, tap the weight pill to change how heavy
+ * it is, and the round button adds it. Everything stays on one line above the keyboard.
+ */
 @Composable
 private fun AddTask() {
     var title by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf(Weight.MEDIUM) }
     fun submit() {
-        if (TaskStore.add(title, weight)) {
-            title = ""
-            weight = Weight.MEDIUM
-        }
+        if (TaskStore.add(title, weight)) title = ""
     }
-    Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
+    Row(
+        Modifier.padding(horizontal = 16.dp).padding(top = 14.dp).fillMaxWidth().height(60.dp)
+            .clip(RoundedCornerShape(14.dp)).background(P.surface).padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Add, null, tint = P.text, modifier = Modifier.size(22.dp))
+        BasicTextField(
             value = title,
             onValueChange = { title = it.take(80) },
-            placeholder = { Text("Add a rock…", color = Muted) },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            textStyle = Type.body.copy(color = P.text),
+            cursorBrush = SolidColor(P.text),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Cream, unfocusedTextColor = Cream,
-                focusedBorderColor = Amber, unfocusedBorderColor = Line, cursorColor = Amber,
-            ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+            decorationBox = { field ->
+                Box {
+                    if (title.isEmpty()) Text("Add a task", style = Type.body, color = P.textSecondary)
+                    field()
+                }
+            },
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Weight.entries.forEach { w -> Chip(w.label, w == weight, { weight = w }) }
-            Spacer(Modifier.weight(1f))
-            Text(
-                "Add",
-                color = if (title.isNotBlank()) Bg else Muted,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (title.isNotBlank()) Amber else Surface)
-                    .clickable(enabled = title.isNotBlank()) { submit() }
-                    .padding(horizontal = 20.dp, vertical = 9.dp),
-            )
+        Text(
+            weight.label,
+            style = Type.label,
+            color = P.text,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(if (P.dark) P.surfaceStrong else Color.White)
+                .clickable { weight = Weight.entries[(weight.ordinal + 1) % Weight.entries.size] }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        Box(Modifier.padding(start = 8.dp)) {
+            IconBadge(Icons.Add, filled = title.isNotBlank(), size = 40.dp, description = "Add task", onClick = { submit() })
         }
     }
+    Text(
+        "Tap the weight to change it. Heavier tasks push the boulder further.",
+        style = Type.small, color = P.textTertiary,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+    )
 }

@@ -1,8 +1,8 @@
 <resources>
-    <style name="Theme.Uphill" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/night</item>
+    <style name="Theme.Uphill" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-    <color name="night">#FF120B07</color>
+    <color name="window">#FFFFFFFF</color>
 </resources>

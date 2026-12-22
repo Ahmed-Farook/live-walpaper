@@ -5,7 +5,7 @@ boulder up the hill on your home screen. Finish everything and the climber sits 
 watches the sky. At midnight the boulder is back in the valley, and each completed day leaves a
 small cairn on the far ridge.
 
-![The app: Home, Pomodoro and Settings](docs/app.png)
+![The app in light and dark mode: Home, Focus and Settings](docs/app.png)
 
 ![The live wallpaper with the warm lamp, and following the clock at night](docs/wallpaper.png)
 
@@ -22,7 +22,7 @@ Then open Uphill and tap **Set as wallpaper**.
 
 - **Home**: the lightbox scene on top and today's tasks below. Tick a task and the climber pushes
   the boulder up in front of you.
-- **Pomodoro**: pick a task and a length (15 to 60 minutes); the climber pushes slowly while the ring
+- **Focus**: pick a task and a length (15 to 60 minutes); the climber pushes slowly while the ring
   timer runs, and the task completes when it ends.
 - **Settings**: warm lamp or light that follows the clock, focus length, tasks per day, live wallpaper.
 - **Live wallpaper**: the same scene on your home screen. The boulder's height is your weighted progress
@@ -53,7 +53,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it wi
 | `scene/SceneAnimator.kt` | Eases the boulder toward its target; says when drawing can stop |
 | `scene/SceneRenderer.kt` | Draws everything on a `Canvas`; shared by the wallpaper and the in-app preview |
 | `wallpaper/UphillWallpaperService.kt` | The live wallpaper; draws only while visible, about 30 fps while moving, otherwise once a minute |
-| `ui/` | Compose app: `HomeScreen`, `PomodoroScreen`, `SettingsScreen`, the `Lightbox` scene view and theme |
+| `ui/` | Compose app: `HomeScreen`, `PomodoroScreen` (Focus tab), `SettingsScreen`, and `Theme.kt` (black-and-white design tokens, components, the `SceneCard`) |
 | `widget/TaskWidget.kt` | Glance home-screen widget |
 
 ## Battery
