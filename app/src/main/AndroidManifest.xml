@@ -3,6 +3,9 @@
 
     <uses-feature android:name="android.software.live_wallpaper" android:required="true" />
 
+    <!-- Only used to turn the live wallpaper off again from Settings. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
     <application
         android:name=".UphillApp"
         android:allowBackup="true"

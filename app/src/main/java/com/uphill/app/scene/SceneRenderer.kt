@@ -14,6 +14,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -49,12 +50,13 @@ class SceneRenderer {
         val shift = -f.parallax * w * 0.04f
 
         // The light sits just behind the ridge below the boulder, so the climber is always backlit.
-        drawBackdrop(canvas, w, h, g, light, center.x + g.r * 0.7f + shift, center.y + g.r * 1.3f)
+        val glow = PointF(center.x + g.r * 0.7f, center.y + g.r * 1.3f)
+        drawBackdrop(canvas, w, h, g, light, glow.x + shift, glow.y)
         if (light.night > 0.02f) drawNightSky(canvas, w, h, g, light)
 
         canvas.save(); canvas.translate(shift, 0f)
         drawSlope(canvas, g, light)
-        drawFlag(canvas, g, light, f.progress)
+        drawFlag(canvas, g, light, glow, f.progress)
         if (f.dust > 0.01f) drawDust(canvas, g, s, f.dust, light)
         val summit = f.progress >= 0.999f
         drawBoulder(canvas, g, center, s, light)
@@ -72,10 +74,7 @@ class SceneRenderer {
     private fun drawBackdrop(c: Canvas, w: Float, h: Float, g: Geometry, light: Light, gx: Float, gy: Float) {
         fill.color = light.stops[4]
         c.drawRect(0f, 0f, w, h, fill)
-        val radius = max(w, g.rise * 2.4f) * 0.95f
-        fill.shader = RadialGradient(
-            gx, gy, radius, light.stops, floatArrayOf(0f, 0.16f, 0.42f, 0.72f, 1f), Shader.TileMode.CLAMP,
-        )
+        fill.shader = RadialGradient(gx, gy, g.glowRadius, light.stops, GLOW_STOPS, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w, h, fill)
         fill.shader = null
     }
@@ -201,18 +200,25 @@ class SceneRenderer {
         }
     }
 
-    private fun drawFlag(c: Canvas, g: Geometry, light: Light, progress: Float) {
+    /**
+     * The sky behind the flag runs from near white to near black with the hour and the boulder's
+     * place on the hill, so the flag takes whichever of dark or cream stands out there. On the
+     * summit the glow is always right behind it, and it turns red.
+     */
+    private fun drawFlag(c: Canvas, g: Geometry, light: Light, glow: PointF, progress: Float) {
         val x = g.summitX + g.r * 1.3f
         val y = g.ridgeY(x)
         val pole = g.r * 1.4f
-        stroke.color = light.figure
-        stroke.strokeWidth = g.r * 0.06f
+        val sky = light.skyAt(hypot(x - glow.x, y - pole * 0.6f - glow.y) / g.glowRadius)
+        val color = if (luminance(sky) > 0.17f) light.figure else FLAG_LIGHT
+        stroke.color = color
+        stroke.strokeWidth = g.r * 0.07f
         c.drawLine(x, y, x, y - pole, stroke)
         // The flag climbs its pole with your progress.
         val fy = y - pole * (0.35f + 0.65f * progress)
         path.reset()
         path.moveTo(x, fy); path.lineTo(x + g.r * 0.6f, fy + g.r * 0.18f); path.lineTo(x, fy + g.r * 0.36f); path.close()
-        fill.color = if (progress >= 0.999f) 0xFFFFF2D6.toInt() else light.figure
+        fill.color = if (progress >= 0.999f) FLAG_SUMMIT else color
         c.drawPath(path, fill)
     }
 
@@ -396,6 +402,7 @@ class SceneRenderer {
         val footY = if (tall) 0.62f * h else 0.92f * h
         val rise = if (tall) min(0.4f * h, 0.62f * w) else 0.6f * h
         val summitY = footY - rise
+        val glowRadius = max(w, rise * 2.4f) * 0.95f
         private val p0 = PointF(-0.05f * w, footY)
         private val p1 = PointF(0.25f * w, footY - rise * 0.05f)
         private val p2 = PointF(0.55f * w, summitY + rise * 0.15f)
@@ -488,6 +495,13 @@ class SceneRenderer {
      * colours. LAMP is the warm lightbox; with the clock it moves through dawn, day, dusk and night.
      */
     private class Light(val stops: IntArray, val slope: Int, val figure: Int, val night: Float) {
+        /** The backdrop colour at [d] glow radii from the light's centre. */
+        fun skyAt(d: Float): Int {
+            if (d >= 1f) return stops[4]
+            val i = (1 until GLOW_STOPS.size).first { d < GLOW_STOPS[it] } - 1
+            return mix(stops[i], stops[i + 1], (d - GLOW_STOPS[i]) / (GLOW_STOPS[i + 1] - GLOW_STOPS[i]))
+        }
+
         fun paper(i: Int): Int {
             val base = PAPER[i]
             val tinted = mix(base, stops[2], 0.12f)
@@ -537,6 +551,18 @@ class SceneRenderer {
 
     companion object {
         private const val VERTS = 13
+        private val GLOW_STOPS = floatArrayOf(0f, 0.16f, 0.42f, 0.72f, 1f)
+        private val FLAG_LIGHT = 0xFFFFF2D6.toInt()
+        private val FLAG_SUMMIT = 0xFFB0121B.toInt()
+
+        /** WCAG relative luminance, 0 (black) to 1 (white). */
+        private fun luminance(color: Int): Float {
+            fun ch(shift: Int): Float {
+                val v = ((color shr shift) and 0xFF) / 255f
+                return if (v <= 0.03928f) v / 12.92f else ((v + 0.055f) / 1.055f).pow(2.4f)
+            }
+            return 0.2126f * ch(16) + 0.7152f * ch(8) + 0.0722f * ch(0)
+        }
 
         /** Paper colours, back to front: dark backlit card to pale front sheets. */
         private val PAPER = intArrayOf(
