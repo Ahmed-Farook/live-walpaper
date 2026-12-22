@@ -1,29 +1,32 @@
 # Uphill
 
-An Android live wallpaper that turns today's to-do list into a climb. Each finished task pushes a
-boulder up the hill on your home screen. Finish everything and the climber sits on the summit and
-watches the sky. At midnight the boulder is back in the valley, and each completed day leaves a
-small cairn on the far ridge.
+A to-do list you climb, for Android, Windows and Mac. Each finished task pushes a boulder up the hill.
+Finish everything and the climber sits on the summit and watches the sky. At midnight the boulder is
+back in the valley, and each completed day leaves a small cairn on the far ridge. On Android it is also
+a live wallpaper and a home-screen widget.
 
 ![The app in light and dark mode: Home, Focus and Settings](docs/app.png)
 
 ![The live wallpaper with the warm lamp, and following the clock at night](docs/wallpaper.png)
 
+![The desktop app on Mac in dark mode and on Windows in light mode](docs/desktop.png)
+
 The look is a backlit paper-cut lightbox: a warm glow behind the climber, a dark slope, and stacked
 paper layers with contour lines in the foreground.
 
-## Install
+## Download
 
-Everything is on the [latest release](https://github.com/Ahmed-Farook/live-walpaper/releases/latest).
+| System | Download | First time you open it |
+|---|---|---|
+| **Android** 8.0+ | [Uphill-Android.apk](https://github.com/Ahmed-Farook/live-walpaper/releases/latest/download/Uphill-Android.apk) | Allow installing from your browser or file manager when asked. Then go to **Settings** in Uphill and tap **Set as wallpaper**. |
+| **Windows** 10 or 11, 64-bit | [Uphill-Windows.exe](https://github.com/Ahmed-Farook/live-walpaper/releases/latest/download/Uphill-Windows.exe) | If SmartScreen warns, click **More info**, then **Run anyway**. |
+| **Mac**, Apple silicon (M1 or later) | [Uphill-Mac-Apple-Silicon.dmg](https://github.com/Ahmed-Farook/live-walpaper/releases/latest/download/Uphill-Mac-Apple-Silicon.dmg) | Drag Uphill to Applications. If macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**. |
+| **Mac**, Intel | [Uphill-Mac-Intel.dmg](https://github.com/Ahmed-Farook/live-walpaper/releases/latest/download/Uphill-Mac-Intel.dmg) | Same as above. |
 
-- **Android 8.0+**: download the `.apk` and open it (allow installing from your browser or file manager
-  when asked). Then open Uphill, go to **Settings** and tap **Set as wallpaper**.
-- **Mac**: open the `.dmg` and drag Uphill to Applications. It isn't notarized by Apple, so the first
-  time macOS blocks it: open **System Settings > Privacy & Security** and click **Open Anyway**.
-- **Windows**: run the `.exe` installer. It isn't signed, so SmartScreen warns: click **More info**, then
-  **Run anyway**.
+The warnings appear because the apps aren't signed with a paid developer certificate. Older versions and
+notes are on the [releases page](https://github.com/Ahmed-Farook/live-walpaper/releases).
 
-Each device keeps its own tasks; nothing is sent anywhere, and nothing syncs between them.
+Each device keeps its own tasks: nothing is sent anywhere, and nothing syncs between them.
 
 ## What it does
 
@@ -31,44 +34,48 @@ Each device keeps its own tasks; nothing is sent anywhere, and nothing syncs bet
   the boulder up in front of you.
 - **Focus**: pick a task and a length (15 to 60 minutes); the climber pushes slowly while the ring
   timer runs, and the task completes when it ends.
-- **Settings**: warm lamp or light that follows the clock, focus length, tasks per day, live wallpaper.
-- **Live wallpaper**: the same scene on your home screen. The boulder's height is your weighted progress
+- **Settings**: warm lamp or light that follows the clock, focus length, tasks per day and, on Android, the
+  live wallpaper on or off.
+- **Desktop**: a wide window keeps the scene in view beside your tasks; a narrow one looks like the phone app.
+- **Live wallpaper** (Android): the same scene on your home screen. The boulder's height is your weighted progress
   for today. (Some phones, Samsung among them, only allow still pictures on the lock screen.)
 - **Task weight**: Light, Medium or Heavy (1, 2 or 3 units). A heavy task throws up a burst of dust.
-- **Daily cap**: up to 5 rocks a day. Unfinished tasks from earlier days can be carried over or let go.
+- **Daily cap**: up to 5 tasks a day (3 to 7 in Settings). Unfinished tasks from earlier days can be carried over or let go.
 - **Gentle nudge**: if nothing is done by mid-afternoon, mist and then drizzle roll in, instead of red badges.
 - **Streak horizon**: one cairn per fully finished day in the last 30 days.
-- **Home-screen widget**: check off tasks without opening the app. The wallpaper reacts straight away.
+- **Home-screen widget** (Android): check off tasks without opening the app. The wallpaper reacts straight away.
 
-## Build
+## Build for Android
 
 Requires JDK 17+ and the Android SDK (platform 37.2).
 
 ```bash
-./gradlew assembleDebug
+./gradlew :app:assembleDebug
 ```
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it with
-`adb install -r <apk>`, open Uphill, and tap **Set as wallpaper**.
+`adb install -r <apk>`, open Uphill, and tap **Set as wallpaper** in Settings.
 
 ## Code map
 
 | Path | Role |
 |---|---|
-| `shared: data/TaskStore.kt` | Single source of truth: tasks, summits and focus, saved as JSON; observed by app, wallpaper and widget |
-| `shared: scene/SceneModel.kt` | Tasks + clock → what the scene should show (progress, mist, cairns) |
-| `shared: scene/SceneAnimator.kt` | Eases the boulder toward its target; says when drawing can stop |
-| `shared: scene/SceneRenderer.kt` | Draws everything on a `Canvas`; shared by the wallpaper and the in-app preview |
-| `wallpaper/UphillWallpaperService.kt` | The live wallpaper; draws only while visible, about 30 fps while moving, otherwise once a minute |
-| `ui/` | Compose app: `HomeScreen`, `PomodoroScreen` (Focus tab), `SettingsScreen`, and `Theme.kt` (black-and-white design tokens, components, the `SceneCard`) |
-| `widget/TaskWidget.kt` | Glance home-screen widget |
+| `shared/…/data/TaskStore.kt` | Single source of truth: tasks, summits and focus, saved as JSON; observed by app, wallpaper and widget |
+| `shared/…/scene/SceneModel.kt` | Tasks + clock → what the scene should show (progress, mist, cairns) |
+| `shared/…/scene/SceneAnimator.kt` | Eases the boulder toward its target; says when drawing can stop |
+| `shared/…/scene/SceneRenderer.kt` | Draws the scene on every platform |
+| `app/…/wallpaper/UphillWallpaperService.kt` | The live wallpaper; draws only while visible, about 30 fps while moving, otherwise once a minute |
+| `shared/…/ui/` | The screens: `App.kt` (tabs and the two-pane layout), Home, Focus and Settings, and `Theme.kt` (design tokens and components) |
+| `app/…/widget/TaskWidget.kt` | The home-screen widget |
+| `app/…/platform/`, `desktop/…/platform/` | What differs per system: drawing calls, haptics or sound, storage |
+| `desktop/…/Main.kt` | The desktop window |
 
-## Battery
+## Battery (Android)
 
 The wallpaper never draws while hidden. Once the boulder settles it redraws only once a minute, so
-the sky keeps up with the clock and the day resets at midnight. No alarms or background jobs.
+the sky keeps up with the clock and the day resets at midnight. No alarms; the widget refreshes every 30 minutes.
 
-## Desktop
+## Build for desktop
 
 `shared/` holds the tasks, the scene and the screens; `app/` (Android) and `desktop/` (Mac and Windows)
 both compile it and add only what their system needs. The live wallpaper and widget are Android only.
