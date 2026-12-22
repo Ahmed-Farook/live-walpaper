@@ -1,6 +1,7 @@
 package com.uphill.app.ui
 
 import android.app.WallpaperManager
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.uphill.app.data.AppState
 import com.uphill.app.wallpaper.UphillWallpaperService
+import com.uphill.app.widget.TaskWidgetReceiver
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -69,8 +71,23 @@ fun WallpaperAndWidgetSettings(state: AppState) {
         )
     }
 
-    Column {
-        Divider(start = 0.dp)
+    Column(Modifier.padding(bottom = 24.dp)) {
+        SectionTitle("Widget", modifier = Modifier.padding(bottom = 6.dp))
+        Text(
+            "Tick tasks off on your home screen. These options also open when you long-press the widget and tap its pencil or Settings.",
+            style = Type.caption, color = P.textSecondary,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        WidgetLook(state)
+        val widgets = remember { AppWidgetManager.getInstance(context) }
+        if (widgets.isRequestPinAppWidgetSupported) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                SecondaryButton("Add widget to home screen") {
+                    widgets.requestPinAppWidget(ComponentName(context, TaskWidgetReceiver::class.java), null, null)
+                }
+            }
+        }
+
         SectionTitle("Live wallpaper", modifier = Modifier.padding(top = 24.dp, bottom = 6.dp))
         Text(
             "The climb, on your home or lock screen. The boulder moves whenever you finish a task.",
@@ -89,14 +106,6 @@ fun WallpaperAndWidgetSettings(state: AppState) {
             style = Type.caption, color = P.textSecondary,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
-
-        SectionTitle("Widget", modifier = Modifier.padding(top = 24.dp, bottom = 6.dp))
-        Text(
-            "Long-press your home screen, choose Widgets, then Uphill to tick tasks off without opening the app.",
-            style = Type.caption, color = P.textSecondary,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        WidgetLook(state)
     }
 }
 

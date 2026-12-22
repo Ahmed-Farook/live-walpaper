@@ -80,18 +80,31 @@ class SceneRenderer {
     }
 
     private fun drawNightSky(c: Canvas, w: Float, h: Float, g: Geometry, light: Light) {
+        val mr = min(w, h) * 0.042f
+        val mx = w * 0.2f
+        // Well inside the top edge, whatever the shape: a wide window's summit is so high that the sky
+        // above it has no room, and a Mac's menu bar covers the first strip of the wallpaper.
+        val my = max(g.summitY - g.rise * 0.55f, h * 0.13f + mr)
         stars.forEach { (x, y, b) ->
-            if (y * h > g.summitY) return@forEach
+            if (y * h > g.summitY || hypot(x * w - mx, y * h - my) < mr * 1.4f) return@forEach
             fill.color = withAlpha(0xFFF4EEDF.toInt(), light.night * (0.35f + 0.5f * b))
             c.drawCircle(x * w, y * h, (1f + b * 1.5f) * w / 1080f * 2f, fill)
         }
-        val mx = w * 0.2f
-        val my = g.summitY - g.rise * 0.55f
-        val mr = w * 0.035f
+        // A crescent cut out as its own shape. Covering part of a full moon with a disc of sky colour
+        // would show, as the sky is never one flat colour.
+        path.reset()
+        // From the upper tip round the lit edge to the lower one, then back along a flatter curve.
+        for (i in 0 until 2 * MOON_STEPS) {
+            val a = PI.toFloat() * i / MOON_STEPS
+            val along = cos(a) * mr
+            val out = abs(sin(a)) * mr * if (i <= MOON_STEPS) 1f else 0.5f
+            val x = mx + sin(MOON_TILT) * along - cos(MOON_TILT) * out
+            val y = my - cos(MOON_TILT) * along - sin(MOON_TILT) * out
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
         fill.color = withAlpha(0xFFF1EEDC.toInt(), light.night)
-        c.drawCircle(mx, my, mr, fill)
-        fill.color = withAlpha(light.stops[4], light.night)
-        c.drawCircle(mx + mr * 0.45f, my - mr * 0.25f, mr * 0.85f, fill)
+        c.drawPath(path, fill)
     }
 
     private fun drawVignette(c: Canvas, w: Float, h: Float) {
@@ -212,8 +225,8 @@ class SceneRenderer {
         stroke.color = color
         stroke.strokeWidth = g.r * 0.07f
         c.drawLine(x, y, x, y - pole, stroke)
-        // The flag climbs its pole with your progress.
-        val fy = y - pole * (0.35f + 0.65f * progress)
+        // Always at the top: it marks the goal, and the boulder already shows the progress.
+        val fy = y - pole
         path.reset()
         path.moveTo(x, fy); path.lineTo(x + g.r * 0.6f, fy + g.r * 0.18f); path.lineTo(x, fy + g.r * 0.36f); path.close()
         fill.color = if (progress >= 0.999f) FLAG_SUMMIT else color
@@ -549,6 +562,8 @@ class SceneRenderer {
 
     companion object {
         private const val VERTS = 13
+        private const val MOON_STEPS = 32
+        private const val MOON_TILT = -0.5f
         private val GLOW_STOPS = floatArrayOf(0f, 0.16f, 0.42f, 0.72f, 1f)
         private val FLAG_LIGHT = 0xFFFFF2D6.toInt()
         private val FLAG_SUMMIT = 0xFFB0121B.toInt()

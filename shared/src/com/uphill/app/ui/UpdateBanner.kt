@@ -7,10 +7,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +36,10 @@ import androidx.compose.ui.unit.sp
 import com.uphill.app.data.AppState
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.Update
+import com.uphill.app.data.UpdateStep
 import com.uphill.app.data.Updates
+import com.uphill.app.platform.CAN_INSTALL_UPDATES
+import com.uphill.app.platform.UPDATE_ENDING
 
 /**
  * Slides in above the screen when a newer version is out. Closing it hides that version for good; it
@@ -44,38 +49,74 @@ import com.uphill.app.data.Updates
 fun UpdateBanner(state: AppState, version: String) {
     LaunchedEffect(version) { Updates.watch(version) }
     val available by Updates.available.collectAsState()
+    val step by Updates.step.collectAsState()
     val update = available?.takeIf { it.version != state.settings.dismissedUpdate && state.focus == null }
     // Kept while the banner slides away, or it would empty first.
     var shown by remember { mutableStateOf<Update?>(null) }
     if (update != null) shown = update
 
     AnimatedVisibility(update != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-        shown?.let { UpdateCard(it, onClose = { TaskStore.dismissUpdate(it.version) }) }
+        shown?.let { UpdateCard(it, step, onClose = { TaskStore.dismissUpdate(it.version) }) }
     }
 }
 
 @Composable
-internal fun UpdateCard(update: Update, onClose: () -> Unit) {
+internal fun UpdateCard(update: Update, step: UpdateStep?, onClose: () -> Unit) {
     val links = LocalUriHandler.current
-    Row(
+    val busy = step is UpdateStep.Downloading || step == UpdateStep.Installing
+    Column(
         Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(M.corner + 2.dp)).background(P.surface)
-            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clip(RoundedCornerShape(M.corner + 2.dp)).background(P.surface),
     ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text("Version ${update.version} is here", style = Type.body.copy(fontWeight = FontWeight.Bold), color = P.text)
-            Text(
-                update.summary, style = Type.caption.copy(lineHeight = 19.sp), color = P.textSecondary,
-                maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
-            )
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    when (step) {
+                        is UpdateStep.Downloading -> "Downloading ${update.version}"
+                        UpdateStep.Installing -> "Installing ${update.version}"
+                        UpdateStep.Failed -> "The update didn't go through"
+                        null -> "Version ${update.version} is here"
+                    },
+                    style = Type.body.copy(fontWeight = FontWeight.Bold), color = P.text,
+                )
+                Text(
+                    when (step) {
+                        is UpdateStep.Downloading, UpdateStep.Installing -> UPDATE_ENDING
+                        UpdateStep.Failed -> "Try again, or download it from the website."
+                        null -> update.summary
+                    },
+                    style = Type.caption.copy(lineHeight = 19.sp), color = P.textSecondary,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+                )
+                if (step == UpdateStep.Failed) {
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton("Try again", primary = true) { Updates.install(update) }
+                        PillButton("Website", primary = false) { runCatching { links.openUri(update.url) } }
+                    }
+                }
+            }
+            when {
+                step is UpdateStep.Downloading ->
+                    Text("${(step.fraction * 100).toInt()}%", style = Type.body, color = P.textSecondary, modifier = Modifier.padding(end = 10.dp))
+                step == null -> PillButton("Update", primary = true) {
+                    // A copy that can't replace itself, or a release without a checksum, is left to the browser.
+                    if (CAN_INSTALL_UPDATES && update.sha256 != null) Updates.install(update) else runCatching { links.openUri(update.url) }
+                }
+            }
+            if (!busy) {
+                Box(
+                    Modifier.padding(start = 2.dp).size(M.hit).clip(RoundedCornerShape(50)).clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Close, "Hide this update", tint = P.textTertiary, modifier = Modifier.size(if (M.desktop) 16.dp else 20.dp))
+                }
+            }
         }
-        PillButton("Update", primary = true) { runCatching { links.openUri(update.url) } }
-        Box(
-            Modifier.padding(start = 2.dp).size(M.hit).clip(RoundedCornerShape(50)).clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Close, "Hide this update", tint = P.textTertiary, modifier = Modifier.size(if (M.desktop) 16.dp else 20.dp))
+        if (busy) {
+            val fraction = (step as? UpdateStep.Downloading)?.fraction ?: 1f
+            Box(Modifier.fillMaxWidth().height(3.dp).background(P.surfaceStrong)) {
+                Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(P.primary))
+            }
         }
     }
 }

@@ -1,30 +1,39 @@
 package com.uphill.app.data
 
 import com.uphill.app.platform.INSTALLER
-import java.net.HttpURLConnection
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Socket
-import java.net.URL
-import javax.net.ssl.SSLSocket
-import javax.net.ssl.SSLSocketFactory
+import com.uphill.app.platform.UPDATE_FEED
+import com.uphill.app.platform.installUpdate
+import com.uphill.app.platform.updateFolder
+import java.io.File
+import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** A newer release. [summary] is the first sentence of its notes on GitHub. */
-data class Update(val version: String, val summary: String, val url: String)
+/** A newer release. [summary] is the first sentence of its notes on GitHub; [sha256] is what its file must hash to. */
+data class Update(val version: String, val summary: String, val url: String, val sha256: String?)
+
+/** How far along the update the user asked for is. */
+sealed interface UpdateStep {
+    data class Downloading(val fraction: Float) : UpdateStep
+    data object Installing : UpdateStep
+    data object Failed : UpdateStep
+}
 
 /**
  * Looks for a newer release on GitHub when the app opens and once a day while it stays open.
- * It only reads the public release page: nothing about the user or their tasks is sent.
+ * It only reads the public release page: nothing about the user or their tasks is sent. When the user
+ * says so, [install] downloads the new version and puts it in place of this one.
  */
 object Updates {
-    private const val DOWNLOAD = "https://github.com/Ahmed-Farook/uphill/releases/latest/download/"
+    private const val DOWNLOADS = "https://github.com/Ahmed-Farook/uphill/releases/download"
 
     /**
      * Written by tools/update-json.sh once a release is out. Read from the repository, not from the release:
@@ -41,6 +50,10 @@ object Updates {
     private val _available = MutableStateFlow<Update?>(null)
     val available: StateFlow<Update?> = _available.asStateFlow()
 
+    private val _step = MutableStateFlow<UpdateStep?>(null)
+    val step: StateFlow<UpdateStep?> = _step.asStateFlow()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var checkedAt = 0L
 
     /** Runs for as long as the app is on screen. [current] is the running version. */
@@ -50,11 +63,8 @@ object Updates {
         while (true) {
             val wait = checkedAt + DAY - System.currentTimeMillis()
             if (wait > 0) delay(wait)
-            val notes = withContext(Dispatchers.IO) { 
-                runCatching { fetch(FILE) }
-                    .recoverCatching { fetchFromAnyAddress(URL(FILE)) }
-                    .recoverCatching { fetch(API) }
-                    .getOrNull()
+            val notes = withContext(Dispatchers.IO) {
+                runCatching { Net.text(UPDATE_FEED ?: FILE) }.recoverCatching { Net.text(API) }.getOrNull()
             }
             if (notes == null) {
                 delay(retryDelay(failures++))
@@ -70,46 +80,42 @@ object Updates {
     internal fun retryDelay(failures: Int): Long = (MINUTE shl failures.coerceIn(0, 5)).coerceAtMost(30 * MINUTE)
 
     /**
-     * GitHub's file server has several addresses and some networks can't reach all of them, but Java only ever
-     * tries the first. This asks each in turn. The certificate is still checked against the server's name.
+     * Downloads [update], makes sure it arrived whole and unchanged, and hands it to the system's way of
+     * installing it, which usually ends this process. Goes on if the screen that asked for it closes.
      */
-    private fun fetchFromAnyAddress(url: URL): String {
-        var failure: Throwable? = null
-        for (address in InetAddress.getAllByName(url.host)) {
-            runCatching { fetchFrom(address, url) }.onSuccess { return it }.onFailure { failure = it }
-        }
-        throw failure ?: java.io.IOException("No address for ${url.host}")
-    }
-
-    private fun fetchFrom(address: InetAddress, url: URL): String = Socket().use { plain ->
-        plain.connect(InetSocketAddress(address, 443), 4_000)
-        plain.soTimeout = 6_000
-        val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-        (factory.createSocket(plain, url.host, 443, true) as SSLSocket).use { socket ->
-            socket.sslParameters = socket.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
-            // HTTP/1.0, so that the answer arrives in one piece and ends when the connection does.
-            socket.outputStream.write("GET ${url.path} HTTP/1.0\r\nHost: ${url.host}\r\nUser-Agent: Uphill\r\n\r\n".toByteArray())
-            socket.outputStream.flush()
-            body(socket.inputStream.bufferedReader().readText())
+    fun install(update: Update) {
+        val now = _step.value
+        if (now is UpdateStep.Downloading || now == UpdateStep.Installing) return
+        _step.value = UpdateStep.Downloading(0f)
+        scope.launch {
+            try {
+                val expected = requireNotNull(update.sha256) { "Nothing to check the file against" }
+                val file = File(updateFolder().apply { mkdirs() }, INSTALLER)
+                Net.file(update.url, file) { _step.value = UpdateStep.Downloading(it) }
+                check(sha256(file) == expected) { "The file is damaged" }
+                _step.value = UpdateStep.Installing
+                installUpdate(file)
+            } catch (e: Exception) {
+                System.err.println("Update failed: $e")
+                _step.value = UpdateStep.Failed
+            }
         }
     }
 
-    /** What follows the headers of a successful HTTP [response]. */
-    internal fun body(response: String): String {
-        if (response.substringBefore("\r\n").split(" ").getOrNull(1) != "200") throw java.io.IOException("Not found")
-        return response.substringAfter("\r\n\r\n")
-    }
+    /** For the platform's installer: it only learns later that the update failed, or that the user said no. */
+    fun installEnded(failed: Boolean) { _step.value = if (failed) UpdateStep.Failed else null }
 
-    private fun fetch(address: String): String {
-        val connection = URL(address).openConnection() as HttpURLConnection
-        connection.connectTimeout = 6_000
-        connection.readTimeout = 10_000
-        connection.setRequestProperty("User-Agent", "Uphill")
-        try {
-            return connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
+    internal fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
         }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** The release described by [json], if it is newer than [current] and has a file for this system. */
@@ -118,8 +124,11 @@ object Updates {
         val version = release.getString("tag_name").removePrefix("v")
         if (!isNewer(version, current)) return null
         val assets = release.getJSONArray("assets")
-        if ((0 until assets.length()).none { assets.getJSONObject(it).getString("name") == INSTALLER }) return null
-        Update(version, summary(release.optString("body")), DOWNLOAD + INSTALLER)
+        val asset = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.getString("name") == INSTALLER } ?: return null
+        val folder = UPDATE_FEED?.substringBeforeLast("/") ?: "$DOWNLOADS/v$version"
+        // The same form in update.json and in GitHub's API.
+        val digest = asset.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
+        Update(version, summary(release.optString("body")), "$folder/$INSTALLER", digest)
     }.getOrNull()
 
     internal fun isNewer(version: String, than: String): Boolean {

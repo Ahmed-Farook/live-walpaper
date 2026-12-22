@@ -27,7 +27,8 @@ The warnings appear because the apps aren't signed with a paid developer certifi
 notes are on the [releases page](https://github.com/Ahmed-Farook/uphill/releases).
 
 Each device keeps its own tasks: they never leave it, and nothing syncs between them. The app's only use of the
-internet is to ask GitHub, about once a day, whether a newer version is out; if so, a banner at the top says what's new.
+internet is to ask GitHub, about once a day, whether a newer version is out; if so, a banner at the top says what's new. Press
+**Update** and Uphill downloads the new version, checks it and installs it by itself. Android asks you to confirm the first time.
 
 ## What it does
 
@@ -49,6 +50,8 @@ internet is to ask GitHub, about once a day, whether a newer version is out; if 
 - **Daily cap**: 5 tasks a day, or any number you set. Above 10, Settings warns that it may be too much. Unfinished tasks from earlier days can be carried over or let go.
 - **Gentle nudge**: if nothing is done by mid-afternoon, mist and then drizzle roll in, instead of red badges.
 - **Streak horizon**: one cairn per fully finished day in the last 30 days.
+- **Desktop widget** (Mac, macOS 14+): right-click the desktop, choose **Edit Widgets** and search for Uphill. It ticks tasks off
+  even while Uphill is closed, and its color is in **Settings > Widget**.
 - **Home-screen widget** (Android): check off tasks without opening the app. The wallpaper reacts straight away. Pick its color
   and opacity in Settings.
 
@@ -77,6 +80,8 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it wi
 | `app/…/platform/`, `desktop/…/platform/` | What differs per system: drawing calls, haptics or sound, storage |
 | `desktop/…/Main.kt` | The desktop window, Mac menus and shortcuts |
 | `desktop/…/Wallpaper.kt` | The live wallpaper on a Mac |
+| `desktop/widget/` | The Mac desktop widget, in Swift; building the Mac app needs Xcode |
+| `desktop/…/platform/Installer.kt`, `app/…/platform/Installer.kt` | Put a downloaded update in place |
 
 ## Battery (Android)
 
@@ -86,7 +91,7 @@ the sky keeps up with the clock and the day resets at midnight. No alarms; the w
 ## Build for desktop
 
 `shared/` holds the tasks, the scene and the screens; `app/` (Android) and `desktop/` (Mac and Windows)
-both compile it and add only what their system needs. The home-screen widget is Android only, and the live wallpaper is on Android and Mac.
+both compile it and add only what their system needs. The widget and live wallpaper are on Android and Mac.
 
 ```
 ./gradlew :desktop:run          # try it
@@ -104,6 +109,7 @@ Installed apps read the latest GitHub release to announce updates, so every rele
 - notes that **open with one short, plain sentence**, which is what the banner shows;
 - the four files under the exact names in the download table above;
 - **once it is public**, an updated `update.json` on `main`, which is where the apps look:
-  `tools/update-json.sh v1.6.0 notes.md > update.json`. It doesn't belong on the release page.
+  `tools/update-json.sh v1.7.0 notes.md folder-with-the-four-files > update.json`. It holds their checksums, and the apps
+  refuse a file that doesn't match, so use the very files that were uploaded. It doesn't belong on the release page.
 
 To see the banner, build an "old" app: `./gradlew :desktop:run -PappVersion=1.0.0`.

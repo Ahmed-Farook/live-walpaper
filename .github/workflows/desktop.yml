@@ -45,6 +45,17 @@ jobs:
           $i.Save("$pwd\desktop\build\launch.png")
           if (-not (Get-Process Uphill -ErrorAction SilentlyContinue)) { throw "Uphill closed after launch" }
           if (-not (Test-Path "$env:UPHILL_DATA\lock")) { throw "Uphill did not reach its data folder" }
+      - name: Install it the way an update does
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Stop-Process -Name Uphill -Force -ErrorAction SilentlyContinue
+          $exe = Get-ChildItem desktop\build\compose\binaries\main\exe\*.exe
+          foreach ($time in "first", "again") {
+            $p = Start-Process -FilePath $exe.FullName -ArgumentList '/passive' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "The installer ended with $($p.ExitCode) the $time time" }
+          }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Uphill\Uphill.exe")) { throw "Uphill was not installed" }
       - uses: actions/upload-artifact@v4
         with:
           name: uphill-${{ matrix.name }}

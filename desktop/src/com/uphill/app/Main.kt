@@ -29,6 +29,7 @@ import androidx.compose.ui.window.application
 import com.uphill.app.data.AppState
 import com.uphill.app.data.TaskStore
 import com.uphill.app.platform.IS_MAC
+import com.uphill.app.platform.prepareUpdates
 import com.uphill.app.ui.App
 import com.uphill.app.ui.Navigator
 import com.uphill.app.ui.UphillTheme
@@ -56,7 +57,13 @@ fun main() {
         JOptionPane.showMessageDialog(null, "Uphill is already open.", "Uphill", JOptionPane.INFORMATION_MESSAGE)
         exitProcess(0)
     }
-    TaskStore.init(folder)
+    val widget = MacWidget(folder)
+    TaskStore.init(folder) {
+        if (IS_MAC) {
+            TaskStore.save() // the widget reads the file, so it must be up to date first
+            widget.reload()
+        }
+    }
     // Runs however the app quits: closing the window, Cmd+Q, or logging out.
     Runtime.getRuntime().addShutdownHook(Thread { runCatching { TaskStore.save() } })
 
@@ -78,7 +85,13 @@ fun main() {
             if (wallpaper) open = false else exitApplication()
         }
 
+        remember { prepareUpdates(folder) { close(); exitApplication() } }
+
         if (IS_MAC) {
+            LaunchedEffect(Unit) {
+                widget.reload() // the app itself may be new
+                withContext(Dispatchers.IO) { widget.watch() }
+            }
             LaunchedEffect(Unit) {
                 val desktop = Desktop.getDesktop()
                 desktop.addAppEventListener(AppReopenedListener { show() }) // a click on the Dock icon
@@ -128,7 +141,12 @@ fun main() {
                     state, VERSION, allowTwoPane = true,
                     navigator = navigator,
                     topInset = if (IS_MAC) 28.dp else 0.dp,
-                    settingsExtras = { if (IS_MAC) WallpaperSettings(wallpaper, state.settings.lockScreen) },
+                    settingsExtras = {
+                        if (IS_MAC) {
+                            WallpaperSettings(wallpaper, state.settings.lockScreen)
+                            MacWidgetSettings(state)
+                        }
+                    },
                 )
             }
         }
@@ -201,7 +219,12 @@ private class WindowPlacementFile(private val file: File) {
 private var held: FileLock? = null
 
 private fun lock(folder: File): FileLock? {
-    held = runCatching { RandomAccessFile(File(folder, "lock"), "rw").channel.tryLock() }.getOrNull()
+    // The Mac widget holds it too, for the moment it takes to tick a task while the app is closed.
+    for (attempt in 0 until 5) {
+        if (attempt > 0) Thread.sleep(150)
+        held = runCatching { RandomAccessFile(File(folder, "lock"), "rw").channel.tryLock() }.getOrNull()
+        if (held != null) break
+    }
     return held
 }
 
@@ -211,7 +234,7 @@ private fun dataFolder(): File {
     val home = System.getProperty("user.home")
     val os = System.getProperty("os.name").lowercase()
     return when {
-        "mac" in os -> File(home, "Library/Application Support/Uphill")
+        "mac" in os -> File(home, "Library/Application Support/${System.getProperty("uphill.folder") ?: "Uphill"}")
         "win" in os -> File(System.getenv("APPDATA") ?: home, "Uphill")
         else -> File(home, ".local/share/uphill")
     }

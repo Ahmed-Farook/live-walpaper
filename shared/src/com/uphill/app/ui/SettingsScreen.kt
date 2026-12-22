@@ -31,8 +31,8 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
                 { TaskStore.setTheme(it) },
             )
         }
-        // The wallpaper is a computer's most hidden feature, so it comes early there.
-        if (M.desktop) extras()
+        // The widget and wallpaper are the best hidden features, so they come early.
+        extras()
 
         Group("Scene light", "Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.") {
             Segmented(
@@ -54,8 +54,6 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
                 },
             )
         }
-
-        if (!M.desktop) extras()
 
         Text(
             "Uphill $version",

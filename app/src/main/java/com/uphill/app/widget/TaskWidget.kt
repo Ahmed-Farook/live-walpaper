@@ -5,8 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -42,24 +40,13 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import kotlin.math.roundToInt
 import com.uphill.app.R
-import com.uphill.app.data.Settings
 import com.uphill.app.data.TaskStore
 import com.uphill.app.platform.init
 import com.uphill.app.scene.SceneModel
 import com.uphill.app.ui.MainActivity
+import com.uphill.app.ui.WidgetColors
 
 private fun fixed(c: Color) = ColorProvider(day = c, night = c)
-
-/** The widget's colours, all following from the background the user picked. Settings previews with the same. */
-class WidgetColors(settings: Settings) {
-    private val solid = Color(0xFF000000L or settings.widgetColor.toLong())
-    private val onDark = solid.luminance() < 0.4f
-    val background = solid.copy(alpha = settings.widgetOpacity.coerceIn(0, 100) / 100f)
-    val text = if (onDark) Color(0xFFF7EEE1) else Color(0xFF17100B)
-    /** Mixed rather than see-through: Android ignores transparency when it tints the circles. */
-    val muted = lerp(solid, text, 0.62f)
-    val accent = if (onDark) Color(0xFFF2A33A) else Color(0xFF9A5200)
-}
 
 /** Home-screen widget: tick off today's rocks without opening the app; the wallpaper follows. */
 class TaskWidget : GlanceAppWidget() {
