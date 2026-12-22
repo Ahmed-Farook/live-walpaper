@@ -100,6 +100,7 @@ Installed apps read the latest GitHub release to announce updates, so every rele
 - a tag like `v1.6.0`, newer than the last;
 - notes that **open with one short, plain sentence**, which is what the banner shows;
 - the four files under the exact names in the download table above;
-- an `update.json`, made with `tools/update-json.sh v1.6.0 notes.md > update.json`.
+- an `update.json`, made with `tools/update-json.sh v1.6.0 notes.md > update.json`. Attach it to the release for
+  version 1.5.0, which looks there, and **once the release is public** commit it to `main`, where later versions look.
 
 To see the banner, build an "old" app: `./gradlew :desktop:run -PappVersion=1.0.0`.

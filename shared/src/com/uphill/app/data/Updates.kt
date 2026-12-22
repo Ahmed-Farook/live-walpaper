@@ -21,10 +21,13 @@ data class Update(val version: String, val summary: String, val url: String)
 object Updates {
     private const val DOWNLOAD = "https://github.com/Ahmed-Farook/uphill/releases/latest/download/"
 
-    /** A file attached to each release, written by tools/update-json.sh. */
-    private const val FILE = DOWNLOAD + "update.json"
+    /**
+     * Written by tools/update-json.sh once a release is out. Read from the repository, not from the release:
+     * the server behind release files does not complete a secure connection with Java on every computer.
+     */
+    private const val FILE = "https://raw.githubusercontent.com/Ahmed-Farook/uphill/main/update.json"
 
-    /** The same facts from GitHub's API, should a release lack the file. It only answers 60 times an hour per
+    /** The same facts from GitHub's API, should the file be out of reach. It only answers 60 times an hour per
      *  address, and a mobile network shares one address between many phones, so it can't be the first choice. */
     private const val API = "https://api.github.com/repos/Ahmed-Farook/uphill/releases/latest"
     private const val DAY = 24 * 60 * 60_000L

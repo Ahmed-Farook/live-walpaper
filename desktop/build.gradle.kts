@@ -7,7 +7,7 @@ plugins {
 }
 
 // -PappVersion=1.0.0 builds an "old" app, to see the update banner.
-val appVersion = providers.gradleProperty("appVersion").getOrElse("1.5.0")
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.5.1")
 
 // The scene, tasks and screens are the same source files the Android app compiles.
 sourceSets.main {
