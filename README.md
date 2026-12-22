@@ -7,7 +7,7 @@ a live wallpaper and a home-screen widget.
 
 ![The app in light and dark mode: Home, Focus and Settings](docs/app.png)
 
-![The live wallpaper with the warm lamp, and following the clock at night](docs/wallpaper.png)
+![The live wallpaper with the warm lamp, and following the clock at night with the widget](docs/wallpaper.png)
 
 ![The desktop app on Mac in dark mode and on Windows in light mode](docs/desktop.png)
 
