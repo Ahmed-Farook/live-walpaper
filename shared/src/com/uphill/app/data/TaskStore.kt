@@ -33,6 +33,9 @@ object TaskStore {
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     private const val KEEP_DAYS = 45L
+    /** Longer than tasks are kept, so a device that was away can't bring one back. */
+    private const val KEEP_GONE = 60 * 24 * 3600_000L
+    private val changes = Any()
 
     /** Loads from [folder]; [onChange] runs in the background after every change. Later calls do nothing. */
     @Synchronized
@@ -71,7 +74,8 @@ object TaskStore {
         update { s ->
             if (s.tasksOn(today()).size >= s.settings.dailyCap) return@update s
             added = true
-            val id = (s.tasks.maxOfOrNull { it.id } ?: 0L) + 1
+            // In order of creation, and different on every device.
+            val id = maxOf(System.currentTimeMillis() * 1000, (s.tasks.maxOfOrNull { it.id } ?: 0L) + 1) + (0..999).random()
             s.copy(tasks = s.tasks + Task(id, clean, weight, today().toString()))
         }
         return added
@@ -150,11 +154,40 @@ object TaskStore {
         }
     }
 
-    private inline fun update(change: (AppState) -> AppState) {
+    /** Takes in what another device knows. */
+    internal fun merge(other: SyncDoc) = commit { it.merge(other) }
+
+    /** Before the first [merge] with [others]: see [AppState.join]. */
+    internal fun join(others: List<SyncDoc>) = commit { it.join(others, System.currentTimeMillis()) }
+
+    private inline fun update(change: (AppState) -> AppState) = commit { before -> stamp(before, change(before)) }
+
+    /** Notes when each thing changed, for the user's other devices. Always later than the last time, even if the clock was set back. */
+    internal fun stamp(before: AppState, after: AppState): AppState {
+        val now = System.currentTimeMillis()
+        val old = before.tasks.associateBy { it.id }
+        val left = after.tasks.map { it.id }.toSet()
+        val shared = before.settings.light != after.settings.light || before.settings.dailyCap != after.settings.dailyCap
+        return after.copy(
+            tasks = after.tasks.map { t ->
+                val was = old[t.id] ?: return@map t.copy(changedAt = now, tickedAt = now)
+                t.copy(
+                    changedAt = if (t.date != was.date || t.weight != was.weight) maxOf(now, was.changedAt + 1) else was.changedAt,
+                    tickedAt = if (t.done != was.done) maxOf(now, was.tickedAt + 1) else was.tickedAt,
+                )
+            },
+            gone = after.gone + (old.keys - left).associateWith { now },
+            settingsAt = if (shared) maxOf(now, before.settingsAt + 1) else before.settingsAt,
+        )
+    }
+
+    /** One change at a time: they come from the screen, the widget, the wallpaper and syncing. */
+    private inline fun commit(change: (AppState) -> AppState): Unit = synchronized(changes) {
         val before = _state.value
         val changed = change(before)
         if (changed == before) return
         val next = withSummits(prune(changed))
+        if (next == before) return
         _state.value = next
         saves.trySend(Unit)
         scope.launch { runCatching { onChange() } }
@@ -171,7 +204,8 @@ object TaskStore {
 
     private fun prune(s: AppState): AppState {
         val cutoff = today().minusDays(KEEP_DAYS).toString()
-        return s.copy(tasks = s.tasks.filter { it.date >= cutoff })
+        val forget = System.currentTimeMillis() - KEEP_GONE
+        return s.copy(tasks = s.tasks.filter { it.date >= cutoff }, gone = s.gone.filterValues { it > forget })
     }
 
     /** Reads the saved tasks, or, if that file is damaged, the copy made the last time one was read. */
@@ -187,16 +221,7 @@ object TaskStore {
     internal fun decode(from: File): AppState? = runCatching {
         val json = JSONObject(from.readText())
         val tasks = json.optJSONArray("tasks")?.let { arr ->
-            (0 until arr.length()).map { i ->
-                val t = arr.getJSONObject(i)
-                Task(
-                    id = t.getLong("id"),
-                    title = t.getString("title"),
-                    weight = Weight.fromUnits(t.optInt("weight", 2)),
-                    date = t.getString("date"),
-                    done = t.optBoolean("done"),
-                )
-            }
+            (0 until arr.length()).map { readTask(arr.getJSONObject(it)) }
         } ?: emptyList()
         val summits = json.optJSONArray("summits")?.let { arr ->
             (0 until arr.length()).map { arr.getString(it) }.toSet()
@@ -219,7 +244,8 @@ object TaskStore {
                 dismissedUpdate = it.optString("dismissedUpdate"),
             )
         } ?: Settings()
-        AppState(tasks, settings, summits, focus)
+        val gone = json.optJSONObject("gone")?.let { g -> g.keys().asSequence().associate { it.toLong() to g.getLong(it) } } ?: emptyMap()
+        AppState(tasks, settings, summits, focus, gone, json.optLong("settingsAt"))
     }.getOrNull()
 
     /** Before 1.8 there was only a background colour. One the user had picked stays; the others now follow the scene. */
@@ -239,10 +265,13 @@ object TaskStore {
                 put(JSONObject().apply {
                     put("id", t.id); put("title", t.title); put("weight", t.weight.units)
                     put("date", t.date); put("done", t.done)
+                    put("changedAt", t.changedAt); put("tickedAt", t.tickedAt)
                 })
             }
         })
         put("summits", JSONArray(s.summits.sorted()))
+        put("gone", JSONObject().apply { s.gone.forEach { (id, at) -> put("$id", at) } })
+        put("settingsAt", s.settingsAt)
         put("settings", JSONObject().apply {
             put("theme", s.settings.theme.name)
             put("light", s.settings.light.name)

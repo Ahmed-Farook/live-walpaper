@@ -13,13 +13,19 @@ android {
         applicationId = "com.uphill.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
+        versionCode = 12
         // -PappVersion=1.0.0 builds an "old" app, to see the update banner.
-        versionName = providers.gradleProperty("appVersion").getOrElse("1.8.0")
+        versionName = providers.gradleProperty("appVersion").getOrElse("1.9.0")
         // -PupdateFeed=http://10.0.2.2:8000/update.json installs updates from there, to test that. Never set for a release.
         val feed = providers.gradleProperty("updateFeed").getOrElse("")
         buildConfigField("String", "UPDATE_FEED", "\"$feed\"")
-        manifestPlaceholders["openFeed"] = feed.startsWith("http:")
+        // -PgoogleTest=http://10.0.2.2:8000 syncs with a stand-in for Google there. Never set for a release.
+        val google = providers.gradleProperty("googleTest").getOrElse("")
+        buildConfigField("String", "GOOGLE_TEST", "\"$google\"")
+        // Google knows this app by its signature; the id only tells that syncing has been set up there.
+        val googleId = providers.gradleProperty("googleClientId").orElse(providers.environmentVariable("UPHILL_GOOGLE_ID")).getOrElse("")
+        buildConfigField("boolean", "SYNC", "${googleId.isNotEmpty()}")
+        manifestPlaceholders["openFeed"] = feed.startsWith("http:") || google.startsWith("http:")
     }
 
     buildTypes {
@@ -58,4 +64,6 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
+    implementation(libs.play.auth)
+    implementation(libs.work)
 }

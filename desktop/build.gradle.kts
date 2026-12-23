@@ -7,11 +7,16 @@ plugins {
 }
 
 // -PappVersion=1.0.0 builds an "old" app, to see the update banner.
-val appVersion = providers.gradleProperty("appVersion").getOrElse("1.8.0")
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.9.0")
 
 // For tests only. -PupdateFeed=http://localhost:8000/update.json installs updates from there; -PtestCopy=x
 // makes a Mac app with an identity, tasks and widget of its own, to run beside the real one.
 val updateFeed = providers.gradleProperty("updateFeed").orNull
+// -PgoogleTest=http://localhost:8000 syncs with a stand-in for Google there.
+val googleTest = providers.gradleProperty("googleTest").orNull
+// Syncing needs a client id from Google: googleClientId and googleClientSecret in ~/.gradle/gradle.properties, or these variables.
+val googleId = providers.gradleProperty("googleClientId").orElse(providers.environmentVariable("UPHILL_GOOGLE_ID")).getOrElse("")
+val googleSecret = providers.gradleProperty("googleClientSecret").orElse(providers.environmentVariable("UPHILL_GOOGLE_SECRET")).getOrElse("")
 val testCopy = providers.gradleProperty("testCopy").orNull
 val bundle = "com.uphill." + (testCopy ?: "desktop")
 val macFolder = "Uphill" + (testCopy?.let { "-$it" } ?: "")
@@ -40,6 +45,8 @@ compose.desktop {
         mainClass = "com.uphill.app.MainKt"
         jvmArgs += "-Duphill.version=$appVersion"
         if (updateFeed != null) jvmArgs += "-Duphill.feed=$updateFeed"
+        if (googleTest != null) jvmArgs += "-Duphill.google.test=$googleTest"
+        if (googleId.isNotEmpty()) jvmArgs += listOf("-Duphill.google.id=$googleId", "-Duphill.google.secret=$googleSecret")
         if (testCopy != null) jvmArgs += "-Duphill.folder=$macFolder"
         // The Mac title bar follows the system's light or dark mode, like the rest of the window.
         jvmArgs += "-Dapple.awt.application.appearance=system"

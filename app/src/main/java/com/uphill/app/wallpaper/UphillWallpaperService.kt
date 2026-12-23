@@ -5,6 +5,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
+import com.uphill.app.data.Sync
 import com.uphill.app.data.TaskStore
 import com.uphill.app.platform.init
 import com.uphill.app.scene.SceneAnimator
@@ -53,6 +54,7 @@ class UphillWallpaperService : WallpaperService() {
             this.visible = visible
             if (visible) {
                 TaskStore.settle()
+                Sync.returned()
                 lastFrameAt = 0L
                 schedule(0)
             } else {
@@ -116,6 +118,7 @@ class UphillWallpaperService : WallpaperService() {
                 animating -> schedule(50) // a slow, steady push during a focus session
                 else -> {
                     lastFrameAt = 0L
+                    Sync.returned()
                     schedule(60_000) // the sky and the midnight reset follow the clock
                 }
             }

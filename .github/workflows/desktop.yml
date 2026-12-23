@@ -22,6 +22,9 @@ jobs:
           - { os: macos-15-intel, name: mac-intel, task: packageDmg, file: "desktop/build/compose/binaries/main/dmg/*.dmg" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env: # what syncing needs; see tools/google-setup.sh
+      UPHILL_GOOGLE_ID: ${{ secrets.UPHILL_GOOGLE_ID }}
+      UPHILL_GOOGLE_SECRET: ${{ secrets.UPHILL_GOOGLE_SECRET }}
     defaults:
       run:
         shell: bash

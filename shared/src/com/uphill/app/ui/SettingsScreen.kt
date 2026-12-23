@@ -17,6 +17,7 @@ import com.uphill.app.data.COMFORTABLE_TASKS_PER_DAY
 import com.uphill.app.data.LightMode
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.ThemeMode
+import com.uphill.app.platform.SYNC_AVAILABLE
 
 /** Settings common to every platform; [extras] adds what only one of them has, and [widget] its widget's options. */
 @Composable
@@ -31,6 +32,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
                 { TaskStore.setTheme(it) },
             )
         }
+        if (SYNC_AVAILABLE) SyncSettings()
         // The wallpaper is a computer's most hidden feature, so it comes early there.
         if (M.desktop) extras()
 

@@ -40,6 +40,7 @@ import androidx.glance.text.TextStyle
 import java.time.LocalTime
 import kotlin.math.roundToInt
 import com.uphill.app.R
+import com.uphill.app.data.Sync
 import com.uphill.app.data.TaskStore
 import com.uphill.app.platform.init
 import com.uphill.app.scene.SceneModel
@@ -55,6 +56,7 @@ class TaskWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         TaskStore.init(context)
         TaskStore.settle()
+        Sync.returned()
         provideContent { Content() }
     }
 

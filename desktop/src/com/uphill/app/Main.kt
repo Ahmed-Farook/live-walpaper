@@ -16,6 +16,7 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -27,8 +28,10 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import com.uphill.app.data.AppState
+import com.uphill.app.data.Sync
 import com.uphill.app.data.TaskStore
 import com.uphill.app.platform.IS_MAC
+import com.uphill.app.platform.prepareGoogle
 import com.uphill.app.platform.prepareUpdates
 import com.uphill.app.ui.App
 import com.uphill.app.ui.Navigator
@@ -64,6 +67,9 @@ fun main() {
             widget.reload()
         }
     }
+    prepareGoogle(folder)
+    Sync.init(folder)
+    Sync.present(true) // the wallpaper may be showing even when the window isn't
     // Runs however the app quits: closing the window, Cmd+Q, or logging out.
     Runtime.getRuntime().addShutdownHook(Thread { runCatching { TaskStore.save() } })
 
@@ -140,6 +146,9 @@ fun main() {
                 }
             }
             LaunchedEffect(open) { if (open) window.toFront() }
+            LaunchedEffect(open, windowState.isMinimized) { Sync.shown(open && !windowState.isMinimized) }
+            val focused = LocalWindowInfo.current.isWindowFocused
+            LaunchedEffect(focused) { if (focused) Sync.returned() }
             if (IS_MAC) MacMenus(state, navigator, ::close) { windowState.isMinimized = true }
             UphillTheme(state.settings.theme, desktop = true) {
                 App(

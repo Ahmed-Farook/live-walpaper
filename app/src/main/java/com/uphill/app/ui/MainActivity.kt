@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uphill.app.BuildConfig
+import com.uphill.app.data.Sync
 import com.uphill.app.data.TaskStore
 
 class MainActivity : ComponentActivity() {
@@ -38,7 +39,8 @@ class MainActivity : ComponentActivity() {
                 }
                 LifecycleResumeEffect(Unit) {
                     TaskStore.settle()
-                    onPauseOrDispose { }
+                    Sync.present(true)
+                    onPauseOrDispose { Sync.present(false) }
                 }
                 Box(Modifier.background(P.bg).imePadding()) {
                     App(

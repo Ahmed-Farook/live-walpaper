@@ -97,6 +97,8 @@ struct TaskFile {
         var tasks = raw
         guard let i = tasks.firstIndex(where: { $0["id"] as? Int == id }) else { return }
         tasks[i]["done"] = !(tasks[i]["done"] as? Bool ?? false)
+        // The user's other devices go by this.
+        tasks[i]["tickedAt"] = max(Int(Date.now.timeIntervalSince1970 * 1000), (tasks[i]["tickedAt"] as? Int ?? 0) + 1)
         json["tasks"] = tasks
         if let focus = json["focus"] as? [String: Any], focus["taskId"] as? Int == id { json["focus"] = nil }
         var summits = Set(json["summits"] as? [String] ?? [])

@@ -26,8 +26,10 @@ paper layers with contour lines in the foreground.
 The warnings appear because the apps aren't signed with a paid developer certificate. Older versions and
 notes are on the [releases page](https://github.com/Ahmed-Farook/uphill/releases).
 
-Each device keeps its own tasks: they never leave it, and nothing syncs between them. The app's only use of the
-internet is to ask GitHub, about once a day, whether a newer version is out; if so, a banner at the top says what's new. Press
+Your tasks stay on your device. To have the same ones everywhere, choose **Settings > Sync > Continue with Google** on each device:
+Uphill then keeps them in a hidden folder of your own Google Drive, and can't see your other files ([privacy](PRIVACY.md)).
+
+Uphill also asks GitHub, about once an hour while it is open, whether a newer version is out; if so, a banner at the top says what's new. Press
 **Update** and Uphill downloads the new version, checks it and installs it by itself. Android asks you to confirm the first time.
 
 ## What it does
@@ -103,6 +105,8 @@ both compile it and add only what their system needs. The widget and live wallpa
 The `Desktop` GitHub Actions workflow builds and tests all three installers.
 
 ## Releasing
+
+Syncing needs a client id from Google, set up once with `tools/google-setup.sh`; builds without it leave it out of Settings.
 
 Installed apps read the latest GitHub release to announce updates, so every release needs:
 

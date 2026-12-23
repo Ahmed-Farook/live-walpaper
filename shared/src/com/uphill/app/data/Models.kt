@@ -20,6 +20,9 @@ data class Task(
     /** The day the task belongs to, ISO yyyy-MM-dd. A new day starts empty without any midnight job. */
     val date: String,
     val done: Boolean = false,
+    /** When its day or weight last changed, and when it was last ticked or unticked. Syncing keeps the later one. */
+    val changedAt: Long = 0,
+    val tickedAt: Long = 0,
 )
 
 /** A running focus timer on one task. The task is completed when the timer runs out. */
@@ -61,6 +64,10 @@ data class AppState(
     /** Days on which every task was finished: each leaves a cairn on the horizon. */
     val summits: Set<String> = emptySet(),
     val focus: FocusSession? = null,
+    /** Deleted tasks and when, so that syncing doesn't bring them back. */
+    val gone: Map<Long, Long> = emptyMap(),
+    /** When the settings that all devices share, the light and the daily cap, last changed. */
+    val settingsAt: Long = 0,
 ) {
     fun tasksOn(day: LocalDate): List<Task> {
         val key = day.toString()

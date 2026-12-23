@@ -51,6 +51,41 @@ internal object Net {
         }
     }
 
+    /** Talks to Google: the status and text of its answer, whatever it says. [key] proves who is asking. */
+    fun send(method: String, url: String, key: String?, type: String?, body: ByteArray?): Pair<Int, String> {
+        // Asking twice does no harm, nor does replacing a file twice; making one twice might.
+        repeat(if (method == "POST") 0 else 1) {
+            try { return sendOnce(method, url, key, type, body) } catch (e: IOException) { }
+        }
+        return sendOnce(method, url, key, type, body)
+    }
+
+    private fun sendOnce(method: String, url: String, key: String?, type: String?, body: ByteArray?): Pair<Int, String> {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 20_000
+            connection.instanceFollowRedirects = false
+            // Java on computers doesn't know PATCH, so Google takes it this way too.
+            connection.requestMethod = if (method == "PATCH") "POST" else method
+            if (method == "PATCH") connection.setRequestProperty("X-HTTP-Method-Override", "PATCH")
+            connection.setRequestProperty("User-Agent", "Uphill")
+            if (key != null) connection.setRequestProperty("Authorization", "Bearer $key")
+            if (body != null) {
+                connection.setRequestProperty("Content-Type", type)
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.outputStream.use { it.write(body) }
+            }
+            val code = connection.responseCode
+            val answer = (if (code < 400) connection.inputStream else connection.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
+            return code to answer // left open, so that the next one needn't start a new connection
+        } catch (e: IOException) {
+            connection.disconnect()
+            throw e
+        }
+    }
+
     private fun <T> retrying(block: (Int) -> T): T {
         var failure: IOException? = null
         repeat(ATTEMPTS) { attempt ->
