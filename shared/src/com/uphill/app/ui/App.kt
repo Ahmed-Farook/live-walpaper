@@ -59,8 +59,12 @@ class Navigator(tab: Int = 0) {
     var addRequests by mutableIntStateOf(0)
         private set
 
+    /** Whether Home lists tomorrow's tasks instead of today's. */
+    var tomorrow by mutableStateOf(false)
+
     fun newTask() {
         tab = 0
+        tomorrow = false
         addRequests++
     }
 
@@ -92,7 +96,9 @@ fun App(
     // Watches the clock: ends a focus session on time and starts a fresh list after midnight.
     LaunchedEffect(state.focus) {
         while (true) {
+            if (today != TaskStore.today()) navigator.tomorrow = false // it has come
             today = TaskStore.today()
+            TaskStore.settle()
             val focus = state.focus
             val left = if (focus == null) Long.MAX_VALUE else focus.endsAt - System.currentTimeMillis()
             if (focus != null && left <= 0) {
@@ -120,7 +126,7 @@ fun App(
     fun Screen(showScene: Boolean) {
         val padding = PaddingValues(0.dp)
         Crossfade(navigator.tab, animationSpec = tween(160)) { tab -> when (tab) {
-            0 -> HomeScreen(state, today, padding, showScene, addFocus, onFocus = { navigator.tab = 1 })
+            0 -> HomeScreen(state, today, navigator, padding, showScene, addFocus, onFocus = { navigator.tab = 1 })
             1 -> PomodoroScreen(state, today, padding, showScene, justFinished, onStart = { justFinished = null })
             else -> SettingsScreen(state, padding, version, widgetSettings, settingsExtras)
         } }

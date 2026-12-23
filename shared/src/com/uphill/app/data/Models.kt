@@ -68,6 +68,8 @@ data class AppState(
     val gone: Map<Long, Long> = emptyMap(),
     /** When the settings that all devices share, the light and the daily cap, last changed. */
     val settingsAt: Long = 0,
+    /** What comes back by itself, and on which days of the week. */
+    val repeats: List<Repeat> = emptyList(),
 ) {
     fun tasksOn(day: LocalDate): List<Task> {
         val key = day.toString()
@@ -77,10 +79,10 @@ data class AppState(
     /** The day's tasks as every list shows them: what is left to do first, then what is done. */
     fun listOn(day: LocalDate): List<Task> = tasksOn(day).sortedBy { it.done }
 
-    /** Unfinished tasks from earlier days, offered for carrying over to today. */
+    /** Unfinished tasks from earlier days, offered for carrying over to today. Repeating ones come back anyway. */
     fun leftovers(today: LocalDate): List<Task> {
         val key = today.toString()
-        return tasks.filter { !it.done && it.date < key }
+        return tasks.filter { !it.done && it.date < key && repeatOf(it) == null }
     }
 
     /** Consecutive summit days, ending today, or yesterday if today isn't finished yet. */

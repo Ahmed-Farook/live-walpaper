@@ -36,6 +36,8 @@ object TaskStore {
     /** Longer than tasks are kept, so a device that was away can't bring one back. */
     private const val KEEP_GONE = 60 * 24 * 3600_000L
     private val changes = Any()
+    /** The day whose repeating tasks were last looked after. */
+    @Volatile private var settled: LocalDate? = null
 
     /** Loads from [folder]; [onChange] runs in the background after every change. Later calls do nothing. */
     @Synchronized
@@ -67,18 +69,49 @@ object TaskStore {
 
     fun today(): LocalDate = LocalDate.now()
 
-    fun add(title: String, weight: Weight): Boolean {
+    fun add(title: String, weight: Weight, day: LocalDate = today()): Boolean {
         val clean = title.trim()
         if (clean.isEmpty()) return false
         var added = false
         update { s ->
-            if (s.tasksOn(today()).size >= s.settings.dailyCap) return@update s
+            if (s.tasksOn(day).size >= s.settings.dailyCap) return@update s
             added = true
-            // In order of creation, and different on every device.
-            val id = maxOf(System.currentTimeMillis() * 1000, (s.tasks.maxOfOrNull { it.id } ?: 0L) + 1) + (0..999).random()
-            s.copy(tasks = s.tasks + Task(id, clean, weight, today().toString()))
+            s.copy(tasks = s.tasks + Task(newId(s), clean, weight, day.toString()))
         }
         return added
+    }
+
+    /** In order of creation, and different on every device. */
+    private fun newId(s: AppState): Long {
+        // Tasks made ahead for later days have later ids, which don't count here.
+        val now = System.currentTimeMillis() * 1000
+        val last = s.tasks.filter { it.id < now + 60_000_000 }.maxOfOrNull { it.id } ?: 0L
+        return maxOf(now, last + 1) + (0..999).random()
+    }
+
+    fun move(id: Long, day: LocalDate) = update { s ->
+        s.copy(tasks = s.tasks.map { if (it.id == id) it.copy(date = day.toString()) else it }, focus = s.focus?.takeUnless { it.taskId == id })
+    }
+
+    /** Brings a task back on [days] of the week, as in [Repeat.days], from the day after the one it is on. */
+    fun setRepeat(id: Long, days: Int) = update { s ->
+        val task = s.tasks.firstOrNull { it.id == id } ?: return@update s
+        val from = LocalDate.parse(task.date).plusDays(1).toString()
+        val old = s.repeatOf(task)
+        if (old != null) return@update s.copy(repeats = s.repeats.map { if (it.id == old.id) it.copy(days = days, from = from) else it })
+        // Ids from before 1.9 are only 1, 2, 3, on every device.
+        val lasting = if (id < FIRST_SHARED_ID) newId(s) else id
+        s.copy(
+            tasks = s.tasks.map { if (it.id == id) it.copy(id = lasting) else it },
+            focus = s.focus?.let { if (it.taskId == id) it.copy(taskId = lasting) else it },
+            repeats = s.repeats + Repeat(lasting, task.title, task.weight, days, from),
+        )
+    }
+
+    /** Today's task stays; the ones already made for later days go. */
+    fun stopRepeat(id: Long) = update { s ->
+        val old = s.tasks.firstOrNull { it.id == id }?.let(s::repeatOf) ?: return@update s
+        s.copy(repeats = s.repeats.map { if (it.id == old.id) it.copy(days = 0, from = today().plusDays(1).toString()) else it })
     }
 
     fun toggle(id: Long) = update { s ->
@@ -91,7 +124,11 @@ object TaskStore {
     }
 
     fun setWeight(id: Long, weight: Weight) = update { s ->
-        s.copy(tasks = s.tasks.map { if (it.id == id) it.copy(weight = weight) else it })
+        val repeat = s.tasks.firstOrNull { it.id == id }?.let(s::repeatOf)
+        s.copy(
+            tasks = s.tasks.map { if (it.id == id) it.copy(weight = weight) else it },
+            repeats = s.repeats.map { if (it.id == repeat?.id) it.copy(weight = weight) else it },
+        )
     }
 
     /** Moves unfinished tasks from earlier days onto today, up to the daily cap. */
@@ -141,9 +178,15 @@ object TaskStore {
 
     /**
      * Completes a focus session whose timer has run out. Called whenever anything looks at the
-     * state (app opens, wallpaper becomes visible, its minute tick), so no alarm is needed.
+     * state (app opens, wallpaper becomes visible, its minute tick), so no alarm is needed. The same
+     * goes for the repeating tasks of a new day.
      */
     fun settle() {
+        val today = today()
+        if (settled != today) {
+            settled = today
+            commit { it }
+        }
         val focus = _state.value.focus ?: return
         if (System.currentTimeMillis() < focus.endsAt) return
         update { s ->
@@ -168,7 +211,12 @@ object TaskStore {
         val old = before.tasks.associateBy { it.id }
         val left = after.tasks.map { it.id }.toSet()
         val shared = before.settings.light != after.settings.light || before.settings.dailyCap != after.settings.dailyCap
+        val repeated = before.repeats.associateBy { it.id }
         return after.copy(
+            repeats = after.repeats.map { r ->
+                val was = repeated[r.id]
+                if (r == was) r else r.copy(changedAt = maxOf(now, (was?.changedAt ?: 0) + 1))
+            },
             tasks = after.tasks.map { t ->
                 val was = old[t.id] ?: return@map t.copy(changedAt = now, tickedAt = now)
                 t.copy(
@@ -184,9 +232,7 @@ object TaskStore {
     /** One change at a time: they come from the screen, the widget, the wallpaper and syncing. */
     private inline fun commit(change: (AppState) -> AppState): Unit = synchronized(changes) {
         val before = _state.value
-        val changed = change(before)
-        if (changed == before) return
-        val next = withSummits(prune(changed))
+        val next = withSummits(prune(change(before)).withRepeats(today()))
         if (next == before) return
         _state.value = next
         saves.trySend(Unit)
@@ -205,7 +251,7 @@ object TaskStore {
     private fun prune(s: AppState): AppState {
         val cutoff = today().minusDays(KEEP_DAYS).toString()
         val forget = System.currentTimeMillis() - KEEP_GONE
-        return s.copy(tasks = s.tasks.filter { it.date >= cutoff }, gone = s.gone.filterValues { it > forget })
+        return s.copy(tasks = s.tasks.filter { it.date >= cutoff }, gone = s.gone.filterValues { it > forget }, repeats = s.repeats.filter { it.days != 0 || it.changedAt > forget })
     }
 
     /** Reads the saved tasks, or, if that file is damaged, the copy made the last time one was read. */
@@ -245,7 +291,7 @@ object TaskStore {
             )
         } ?: Settings()
         val gone = json.optJSONObject("gone")?.let { g -> g.keys().asSequence().associate { it.toLong() to g.getLong(it) } } ?: emptyMap()
-        AppState(tasks, settings, summits, focus, gone, json.optLong("settingsAt"))
+        AppState(tasks, settings, summits, focus, gone, json.optLong("settingsAt"), readRepeats(json))
     }.getOrNull()
 
     /** Before 1.8 there was only a background colour. One the user had picked stays; the others now follow the scene. */
@@ -272,6 +318,7 @@ object TaskStore {
         put("summits", JSONArray(s.summits.sorted()))
         put("gone", JSONObject().apply { s.gone.forEach { (id, at) -> put("$id", at) } })
         put("settingsAt", s.settingsAt)
+        put("repeats", JSONArray(s.repeats.map { JSONObject(it.encode()) }))
         put("settings", JSONObject().apply {
             put("theme", s.settings.theme.name)
             put("light", s.settings.light.name)

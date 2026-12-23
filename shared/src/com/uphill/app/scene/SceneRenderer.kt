@@ -288,7 +288,7 @@ class SceneRenderer {
     private fun drawClimber(c: Canvas, g: Geometry, s: Float, center: PointF, f: Frame, color: Int) {
         val u = g.r * 1.12f
         val pushing = f.pushing
-        val lean = Math.toRadians(if (pushing) 50.0 else 32.0).toFloat()
+        var lean = Math.toRadians(if (pushing) 50.0 else 32.0).toFloat()
 
         fun pose(sFeet: Float): Pose {
             val mid = g.pointAt(sFeet)
@@ -300,12 +300,20 @@ class SceneRenderer {
         }
 
         // Step back down the slope until the hands rest on the stone. A scan, not a bisection, so it
-        // stays right on steep ground where the distance isn't monotonic.
-        var back = g.r * 0.3f
-        while (back < g.r * 5f) {
-            val p = pose(max(0f, s - back))
-            if (hypot(p.hand.x - center.x, p.hand.y - center.y) >= g.r * 0.97f && p.hand.x < center.x) break
-            back += g.r * 0.03f
+        // stays right on steep ground where the distance isn't monotonic. Where the hill is so steep that
+        // the hands end up short of the stone, the climber stands up straighter to reach it.
+        var back: Float
+        while (true) {
+            var gap = 0f
+            back = g.r * 0.3f
+            while (back < g.r * 5f) {
+                val p = pose(max(0f, s - back))
+                gap = hypot(p.hand.x - center.x, p.hand.y - center.y) - g.r * 0.97f
+                if (gap >= 0f && p.hand.x < center.x) break
+                back += g.r * 0.03f
+            }
+            if (gap < g.r * 0.06f || lean < 0.2f) break
+            lean -= 0.06f
         }
         val sFeet = max(0f, s - back)
         val p = pose(sFeet)

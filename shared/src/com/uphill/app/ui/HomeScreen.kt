@@ -1,5 +1,14 @@
 package com.uphill.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import com.uphill.app.data.Repeat
+import com.uphill.app.data.repeatOf
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -63,17 +72,22 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
-/** Today's tasks. [showScene] is false when the scene has its own pane beside this one. */
+/** Today's tasks, or tomorrow's. The scene is always today's. [showScene] is false when the scene has its own pane beside this one. */
 @Composable
 fun HomeScreen(
     state: AppState,
     today: LocalDate,
+    navigator: Navigator,
     contentPadding: PaddingValues,
     showScene: Boolean,
     addFocus: FocusRequester,
     onFocus: (Long) -> Unit,
 ) {
-    val tasks = state.listOn(today)
+    val planning = navigator.tomorrow
+    val tomorrow = today.plusDays(1)
+    val day = if (planning) tomorrow else today
+    val tasks = state.listOn(day)
+    var opened by remember(day) { mutableStateOf<Long?>(null) }
     val leftovers = state.leftovers(today)
     val target = SceneModel.target(state)
     val cap = state.settings.dailyCap
@@ -96,13 +110,13 @@ fun HomeScreen(
                 SceneCard(state, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(1.4f)) { SceneLabel(state) }
             }
         }
-        if (tasks.isNotEmpty()) {
-            item { ProgressSegments(tasks, Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) }
+        if (state.tasksOn(today).isNotEmpty()) {
+            item { ProgressSegments(state.tasksOn(today), Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) }
         } else {
             item { VSpace(14.dp) }
         }
 
-        if (leftovers.isNotEmpty()) {
+        if (leftovers.isNotEmpty() && !planning) {
             item {
                 Column(
                     Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).fillMaxWidth()
@@ -119,12 +133,12 @@ fun HomeScreen(
             }
         }
 
-        item { SectionTitle("Tasks", "${tasks.size} of $cap", Modifier.padding(top = 6.dp, bottom = 4.dp)) }
+        item { DaySwitch(planning, "${tasks.size} of $cap") { navigator.tomorrow = it } }
 
         if (tasks.isEmpty()) {
             item {
                 Text(
-                    "What would make today a good day? Add up to $cap.",
+                    if (planning) "What should tomorrow start with? Add up to $cap." else "What would make today a good day? Add up to $cap.",
                     style = Type.caption, color = P.textSecondary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
@@ -133,19 +147,92 @@ fun HomeScreen(
         items(tasks, key = { it.id }) { task ->
             // A ticked task slides down to the finished ones instead of jumping there.
             Column(Modifier.animateItem()) {
-                TaskRow(task, focusing = state.focus?.taskId == task.id, onFocus = { onFocus(task.id) })
+                val open = opened == task.id
+                TaskRow(
+                    task, state.repeatOf(task)?.days ?: 0, focusing = state.focus?.taskId == task.id, planned = planning, open = open,
+                    onFocus = { onFocus(task.id) }, onOpen = { opened = if (open) null else task.id },
+                )
+                AnimatedVisibility(open) {
+                    val other = if (planning) today else tomorrow
+                    TaskOptions(task, state.repeatOf(task)?.days ?: 0, planning, canMove = state.tasksOn(other).size < cap) { TaskStore.move(task.id, other) }
+                }
                 Divider(start = M.textStart)
             }
         }
         item {
-            if (tasks.size < cap) AddTask(addFocus)
+            if (tasks.size < cap) AddTask(
+                addFocus, day,
+                hint = if (tasks.isEmpty()) null else if (M.desktop) "To repeat a task or move it to another day, point at it and click \u22EF." else "Tap \u22EF to repeat a task or move it to another day.",
+            )
             else Text(
-                "Today's hill is full. Finish these first.",
+                if (planning) "Tomorrow's hill is full." else "Today's hill is full. Finish these first.",
                 style = Type.caption, color = P.textSecondary,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
             )
         }
         item { VSpace(16.dp) }
+    }
+}
+
+/** Today or tomorrow, as two words where a section's title would be. */
+@Composable
+private fun DaySwitch(tomorrow: Boolean, count: String, onSelect: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(false to "Today", true to "Tomorrow").forEach { (value, label) ->
+            val on = value == tomorrow
+            Text(
+                label,
+                style = Type.title,
+                color = if (on) P.text else P.textTertiary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .selectable(on, role = Role.Tab) { onSelect(value) }
+                    .padding(horizontal = 12.dp, vertical = if (M.desktop) 6.dp else 10.dp),
+            )
+        }
+        Box(Modifier.weight(1f))
+        Text(count, style = Type.caption, color = P.textSecondary)
+    }
+}
+
+/** What can be done with a task besides ticking it, unfolded below its row. */
+@Composable
+private fun TaskOptions(task: Task, days: Int, planned: Boolean, canMove: Boolean, onMove: () -> Unit) {
+    Column(
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp)).background(P.surface).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (!task.done) Segmented(Weight.entries, task.weight, { it.label }, { TaskStore.setWeight(task.id, it) })
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Repeat", style = Type.body, color = P.text, modifier = Modifier.weight(1f))
+            if (days != Repeat.EVERY_DAY) PillButton("Every day", primary = false) { TaskStore.setRepeat(task.id, Repeat.EVERY_DAY) }
+            else Text("Every day", style = Type.caption, color = P.textSecondary, modifier = Modifier.padding(end = 4.dp))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DayOfWeek.entries.forEach { d ->
+                val bit = 1 shl d.ordinal
+                val on = days and bit != 0
+                Box(
+                    Modifier.weight(1f).height(if (M.desktop) 34.dp else 44.dp).clip(RoundedCornerShape(M.corner - 2.dp))
+                        .background(if (on) P.primary else P.surfaceStrong)
+                        .toggleable(on, role = Role.Checkbox) { TaskStore.setRepeat(task.id, days xor bit) }
+                        .semantics { contentDescription = d.getDisplayName(TextStyle.FULL, Locale.ENGLISH) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(d.name.take(1), style = Type.label, color = if (on) P.onPrimary else P.text)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (days != 0) {
+                if (!task.done) PillButton(if (planned) "Skip tomorrow" else "Skip today", primary = false) { TaskStore.delete(task.id) }
+                PillButton("Stop repeating", primary = false) { TaskStore.stopRepeat(task.id) }
+            } else {
+                if (!task.done && canMove) PillButton(if (planned) "Move to today" else "Move to tomorrow", primary = false, onClick = onMove)
+                PillButton("Delete", primary = false) { TaskStore.delete(task.id) }
+            }
+        }
     }
 }
 
@@ -209,25 +296,30 @@ private fun ProgressSegments(tasks: List<Task>, modifier: Modifier) {
 }
 
 @Composable
-private fun TaskRow(task: Task, focusing: Boolean, onFocus: () -> Unit) {
+private fun TaskRow(task: Task, days: Int, focusing: Boolean, planned: Boolean, open: Boolean, onFocus: () -> Unit, onOpen: () -> Unit) {
     val feedback = rememberFeedback()
     val pointer = remember { MutableInteractionSource() }
     val hovered by pointer.collectIsHoveredAsState()
     // With a pointer, a row's actions appear when it is hovered; on a phone they are always there.
-    val actions by animateFloatAsState(if (hovered || focusing || !M.desktop) 1f else 0f, tween(120))
+    val actions by animateFloatAsState(if (hovered || focusing || open || !M.desktop) 1f else 0f, tween(120))
     Row(
         Modifier
             .fillMaxWidth()
             .hoverable(pointer)
             .clickable {
-                if (!task.done) feedback.ticked()
-                TaskStore.toggle(task.id)
+                // Tomorrow's tasks can't be done yet, so there a click opens them instead.
+                if (planned) onOpen() else {
+                    if (!task.done) feedback.ticked()
+                    TaskStore.toggle(task.id)
+                }
             }
             .padding(start = 20.dp, end = if (M.desktop) 14.dp else 8.dp, top = M.rowPadding, bottom = M.rowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (task.done) {
             IconBadge(Icons.Check, filled = true, size = M.check, description = "Done")
+        } else if (planned) {
+            Box(Modifier.size(M.check), contentAlignment = Alignment.Center) { Box(Modifier.size(8.dp).clip(CircleShape).background(P.textTertiary)) }
         } else {
             Box(Modifier.size(M.check).border(if (M.desktop) 1.5.dp else 2.dp, P.textTertiary, CircleShape).semantics { contentDescription = "Not done" })
         }
@@ -242,6 +334,7 @@ private fun TaskRow(task: Task, focusing: Boolean, onFocus: () -> Unit) {
             Text(
                 when {
                     focusing -> "Focusing now"
+                    days != 0 -> "${task.weight.label} \u00B7 ${Repeat.describe(days)}"
                     else -> task.weight.label
                 },
                 style = Type.caption,
@@ -251,13 +344,13 @@ private fun TaskRow(task: Task, focusing: Boolean, onFocus: () -> Unit) {
                 },
             )
         }
-        if (!task.done) {
+        if (!task.done && !planned) {
             Box(Modifier.alpha(actions).size(M.hit).clip(RoundedCornerShape(50)).clickable(onClick = onFocus), contentAlignment = Alignment.Center) {
                 Icon(Icons.Play, "Focus on this task", tint = if (focusing) P.accent else P.text, modifier = Modifier.size(M.hit / 2))
             }
         }
-        Box(Modifier.alpha(actions).size(M.hit).clip(RoundedCornerShape(50)).clickable { TaskStore.delete(task.id) }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Close, "Delete", tint = P.textTertiary, modifier = Modifier.size(if (M.desktop) 16.dp else 20.dp))
+        Box(Modifier.alpha(actions).size(M.hit).clip(RoundedCornerShape(50)).clickable(onClick = onOpen), contentAlignment = Alignment.Center) {
+            Icon(Icons.More, "More", tint = if (open) P.text else P.textSecondary, modifier = Modifier.size(if (M.desktop) 20.dp else 24.dp))
         }
     }
 }
@@ -267,11 +360,11 @@ private fun TaskRow(task: Task, focusing: Boolean, onFocus: () -> Unit) {
  * it is, and the round button adds it. Everything stays on one line above the keyboard.
  */
 @Composable
-internal fun AddTask(focus: FocusRequester, onAdded: () -> Unit = {}) {
+internal fun AddTask(focus: FocusRequester, day: LocalDate = TaskStore.today(), hint: String? = null, onAdded: () -> Unit = {}) {
     var title by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf(Weight.MEDIUM) }
     fun submit() {
-        if (TaskStore.add(title, weight)) {
+        if (TaskStore.add(title, weight, day)) {
             title = ""
             onAdded()
         }
@@ -313,7 +406,7 @@ internal fun AddTask(focus: FocusRequester, onAdded: () -> Unit = {}) {
         }
     }
     Text(
-        if (M.desktop) "Click the weight to change it. Heavier moves the boulder more."
+        hint ?: if (M.desktop) "Click the weight to change it. Heavier moves the boulder more."
         else "Tap the weight to change it. Heavier tasks push the boulder further.",
         style = Type.small, color = P.textTertiary,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),

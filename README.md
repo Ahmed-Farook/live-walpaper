@@ -36,6 +36,8 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
 
 - **Home**: the lightbox scene on top and today's tasks below. Tick a task and the climber pushes
   the boulder up in front of you.
+- **Repeat**: press **⋯** on a task and pick the days it comes back, or **Every day**. Skip one day or stop at any time.
+- **Tomorrow**: switch from **Today** to **Tomorrow** above the list to plan ahead. Those tasks are there when the day begins.
 - **Focus**: pick a task and a length (up to three hours); the climber pushes slowly while the ring
   timer runs, and the task completes when it ends.
 - **Settings**: light or dark mode, warm lamp or light that follows the clock, focus length, tasks per day, and the

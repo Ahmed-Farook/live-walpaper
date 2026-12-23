@@ -16,6 +16,7 @@ internal data class SyncDoc(
     val light: LightMode,
     val dailyCap: Int,
     val settingsAt: Long,
+    val repeats: List<Repeat> = emptyList(),
 ) {
     /** The same content always gives the same text, so unchanged files are easy to spot. */
     fun encode(): String {
@@ -24,11 +25,13 @@ internal data class SyncDoc(
         }
         val gone = gone.toSortedMap().entries.joinToString(",") { "\"${it.key}\":${it.value}" }
         val summits = JSONArray(summits.sorted())
-        return """{"v":1,"tasks":[$tasks],"gone":{$gone},"summits":$summits,"light":"$light","dailyCap":$dailyCap,"settingsAt":$settingsAt}"""
+        // 1.9 doesn't know this part and skips it, but still gets the tasks that come of it.
+        val repeats = if (repeats.isEmpty()) "" else ",\"repeats\":[" + repeats.sortedBy { it.id }.joinToString(",") { it.encode() } + "]"
+        return """{"v":1,"tasks":[$tasks],"gone":{$gone},"summits":$summits,"light":"$light","dailyCap":$dailyCap,"settingsAt":$settingsAt$repeats}"""
     }
 
     companion object {
-        fun of(s: AppState) = SyncDoc(s.tasks, s.gone, s.summits, s.settings.light, s.settings.dailyCap, s.settingsAt)
+        fun of(s: AppState) = SyncDoc(s.tasks, s.gone, s.summits, s.settings.light, s.settings.dailyCap, s.settingsAt, s.repeats)
 
         /** Null for anything damaged, or written by a later version in a way this one doesn't know. */
         fun decode(text: String): SyncDoc? = runCatching {
@@ -43,10 +46,14 @@ internal data class SyncDoc(
                 light = LightMode.valueOf(json.getString("light")),
                 dailyCap = json.getInt("dailyCap").coerceIn(1, 99),
                 settingsAt = json.getLong("settingsAt"),
+                repeats = readRepeats(json),
             )
         }.getOrNull()
     }
 }
+
+internal fun readRepeats(json: JSONObject): List<Repeat> =
+    json.optJSONArray("repeats")?.let { a -> (0 until a.length()).map { readRepeat(a.getJSONObject(it)) } } ?: emptyList()
 
 internal fun readTask(t: JSONObject) = Task(
     id = t.getLong("id"),
@@ -85,6 +92,9 @@ internal fun AppState.merge(other: SyncDoc): AppState {
         summits = (summits + other.summits) - unfinished,
         settings = if (theirSettings) settings.copy(light = other.light, dailyCap = other.dailyCap) else settings,
         settingsAt = maxOf(settingsAt, other.settingsAt),
+        repeats = (repeats + other.repeats).groupBy { it.id }.toSortedMap().values.map { same ->
+            same.maxWith(compareBy({ it.changedAt }, { it.days }, { it.weight }, { it.from }))
+        },
         // A task finished or deleted elsewhere needs no more focus here.
         focus = focus?.takeIf { f -> merged.any { it.id == f.taskId && (!it.done || mine[f.taskId]?.done == true) } },
     )
@@ -100,8 +110,12 @@ internal fun AppState.join(others: List<SyncDoc>, now: Long): AppState {
     val free = known.values.filter { t -> tasks.none { it.id == t.id && it.id >= FIRST_SHARED_ID } }.toMutableList()
     var next = maxOf(now * 1000, (tasks.maxOfOrNull { it.id } ?: 0) + 1000)
     val ids = HashMap<Long, Long>()
-    val joined = tasks.map { t ->
-        if (t.id in known && t.id >= FIRST_SHARED_ID) return@map t
+    // The same goes for what repeats: theirs stays, and with it the tasks it makes.
+    val theirs = others.flatMap { it.repeats }.filter { it.days != 0 }
+    val doubles = repeats.filter { r -> theirs.any { it.id != r.id && it.title.equals(r.title, ignoreCase = true) } }
+    val joined = tasks.mapNotNull { t ->
+        if (t.id in known && t.id >= FIRST_SHARED_ID) return@mapNotNull t
+        if (!t.done && doubles.any { it.id != t.id && it.made(t) }) return@mapNotNull null
         val same = free.firstOrNull { it.date == t.date && it.title.equals(t.title, ignoreCase = true) }
         val new = when {
             same != null -> {
@@ -114,7 +128,7 @@ internal fun AppState.join(others: List<SyncDoc>, now: Long): AppState {
         ids[t.id] = new.id
         new
     }
-    return copy(tasks = joined, focus = focus?.let { it.copy(taskId = ids[it.taskId] ?: it.taskId) })
+    return copy(tasks = joined, repeats = repeats - doubles.toSet(), focus = focus?.let { it.copy(taskId = ids[it.taskId] ?: it.taskId) })
 }
 
 /** Task numbers are the moment of creation in microseconds, more or less; far smaller ones are from before 1.9. */
