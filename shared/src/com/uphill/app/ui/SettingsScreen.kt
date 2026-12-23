@@ -57,6 +57,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
             )
         }
 
+        ReminderSettings(state)
         if (!M.desktop) extras()
         widget()
         VersionRow(version)

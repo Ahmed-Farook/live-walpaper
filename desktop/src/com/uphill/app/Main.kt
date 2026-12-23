@@ -35,6 +35,9 @@ import com.uphill.app.platform.prepareGoogle
 import com.uphill.app.platform.prepareUpdates
 import com.uphill.app.ui.App
 import com.uphill.app.ui.Navigator
+import com.uphill.app.platform.Notifier
+import com.uphill.app.ui.TAB_CLIMBS
+import com.uphill.app.ui.TAB_SETTINGS
 import com.uphill.app.ui.UphillTheme
 import java.awt.Desktop
 import java.awt.Dimension
@@ -66,7 +69,9 @@ fun main() {
             TaskStore.save() // the widget reads the file, so it must be up to date first
             widget.reload()
         }
+        Notifier.refresh()
     }
+    Notifier.start()
     prepareGoogle(folder)
     Sync.init(folder)
     Sync.present(true) // the wallpaper may be showing even when the window isn't
@@ -107,7 +112,7 @@ fun main() {
                     if (event.uri.host == "add") navigator.newTask()
                 }
                 desktop.setPreferencesHandler { // the app menu's Settings, Cmd+comma
-                    navigator.tab = 2
+                    navigator.tab = TAB_SETTINGS
                     show()
                 }
                 desktop.setQuitHandler { _, response ->
@@ -189,6 +194,7 @@ private fun FrameWindowScope.MacMenus(state: AppState, navigator: Navigator, onC
         Menu("View") {
             Item("Today", shortcut = KeyShortcut(Key.One, meta = true)) { navigator.tab = 0 }
             Item("Focus", shortcut = KeyShortcut(Key.Two, meta = true)) { navigator.tab = 1 }
+            Item("Climbs", shortcut = KeyShortcut(Key.Three, meta = true)) { navigator.tab = TAB_CLIMBS }
             Separator()
             CheckboxItem("Live Wallpaper", state.settings.desktopWallpaper) { TaskStore.setDesktopWallpaper(it) }
         }
@@ -205,7 +211,8 @@ private fun shortcut(event: KeyEvent, navigator: Navigator): Boolean {
         Key.N -> navigator.newTask()
         Key.One -> navigator.tab = 0
         Key.Two -> navigator.tab = 1
-        Key.Comma -> navigator.tab = 2
+        Key.Three -> navigator.tab = TAB_CLIMBS
+        Key.Comma -> navigator.tab = TAB_SETTINGS
         else -> return false
     }
     return true

@@ -6,7 +6,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import com.uphill.app.data.Repeat
 import com.uphill.app.data.repeatOf
+import com.uphill.app.data.timeText
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import java.time.DayOfWeek
+import java.time.LocalTime
 import java.time.format.TextStyle
 import java.util.Locale
 import androidx.compose.animation.animateColorAsState
@@ -198,8 +204,14 @@ private fun DaySwitch(tomorrow: Boolean, count: String, onSelect: (Boolean) -> U
 /** What can be done with a task besides ticking it, unfolded below its row. */
 @Composable
 private fun TaskOptions(task: Task, days: Int, planned: Boolean, canMove: Boolean, onMove: () -> Unit) {
+    // On a phone it opens largely below the edge; once unfolded, the list moves up to show all of it.
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) {
+        delay(350)
+        view.bringIntoView()
+    }
     Column(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth()
+        Modifier.bringIntoViewRequester(view).padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth()
             .clip(RoundedCornerShape(16.dp)).background(P.surface).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -223,6 +235,10 @@ private fun TaskOptions(task: Task, days: Int, planned: Boolean, canMove: Boolea
                     Text(d.name.take(1), style = Type.label, color = if (on) P.onPrimary else P.text)
                 }
             }
+        }
+        if (!task.done) {
+            Text("Remind me", style = Type.body, color = P.text, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+            ReminderChoice(task.time, past = { !planned && it <= LocalTime.now().toSecondOfDay() / 60 }) { TaskStore.setTime(task.id, it) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (days != 0) {
@@ -334,8 +350,11 @@ private fun TaskRow(task: Task, days: Int, focusing: Boolean, planned: Boolean, 
             Text(
                 when {
                     focusing -> "Focusing now"
-                    days != 0 -> "${task.weight.label} \u00B7 ${Repeat.describe(days)}"
-                    else -> task.weight.label
+                    else -> listOfNotNull(
+                        task.weight.label,
+                        Repeat.describe(days).takeIf { days != 0 },
+                        timeText(task.time).takeIf { task.time >= 0 && !task.done },
+                    ).joinToString(" \u00B7 ")
                 },
                 style = Type.caption,
                 color = if (focusing) P.accent else P.textSecondary,

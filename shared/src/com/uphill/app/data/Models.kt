@@ -20,9 +20,11 @@ data class Task(
     /** The day the task belongs to, ISO yyyy-MM-dd. A new day starts empty without any midnight job. */
     val date: String,
     val done: Boolean = false,
-    /** When its day or weight last changed, and when it was last ticked or unticked. Syncing keeps the later one. */
+    /** When its day, weight or time last changed, and when it was last ticked or unticked. Syncing keeps the later one. */
     val changedAt: Long = 0,
     val tickedAt: Long = 0,
+    /** When to remind of it, in minutes since midnight; -1 for never. */
+    val time: Int = -1,
 )
 
 /** A running focus timer on one task. The task is completed when the timer runs out. */
@@ -56,6 +58,8 @@ data class Settings(
     val widgetOpacity: Int = 100,
     /** The version whose update banner was closed; only a newer one shows it again. */
     val dismissedUpdate: String = "",
+    /** The hour for one reminder of an unfinished day, on this device only; 0 for none. */
+    val eveningNudge: Int = 0,
 )
 
 data class AppState(
@@ -70,6 +74,8 @@ data class AppState(
     val settingsAt: Long = 0,
     /** What comes back by itself, and on which days of the week. */
     val repeats: List<Repeat> = emptyList(),
+    /** Focus sessions, finished or cut short: when each began and how many minutes it lasted. */
+    val focused: Map<Long, Int> = emptyMap(),
 ) {
     fun tasksOn(day: LocalDate): List<Task> {
         val key = day.toString()

@@ -242,6 +242,9 @@ object Icons {
     val Close = icon("close", "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z")
     val Add = icon("add", "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z")
     val More = icon("more", "M6,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM18,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z")
+    val Back = icon("back", "M15.41,7.41L14,6l-6,6 6,6 1.41,-1.41L10.83,12z")
+    val Forward = icon("forward", "M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z")
+    val Flag = icon("flag", "M14.4,6L14,4H5v17h2v-7h5.6l0.4,2h7V6z")
     val Play = icon("play", "M8,5v14l11,-7z")
 }
 
@@ -356,9 +359,9 @@ fun PillButton(label: String, primary: Boolean, onClick: () -> Unit) {
 
 /** Segmented control: a grey track with the selected option raised on a white (or dark) thumb. */
 @Composable
-fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, track: Color = P.surface, thumb: Color = if (P.dark) P.surfaceStrong else Color.White) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(M.corner)).background(P.surface).padding(if (M.desktop) 3.dp else 4.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(M.corner)).background(track).padding(if (M.desktop) 3.dp else 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEach { o ->
@@ -368,7 +371,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
                     .weight(1f)
                     .height(M.segment)
                     .clip(RoundedCornerShape(M.corner - 3.dp))
-                    .background(if (on) (if (P.dark) P.surfaceStrong else Color.White) else Color.Transparent)
+                    .background(if (on) thumb else Color.Transparent)
                     .clickable { onSelect(o) },
                 contentAlignment = Alignment.Center,
             ) {

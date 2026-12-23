@@ -17,21 +17,23 @@ internal data class SyncDoc(
     val dailyCap: Int,
     val settingsAt: Long,
     val repeats: List<Repeat> = emptyList(),
+    val focused: Map<Long, Int> = emptyMap(),
 ) {
     /** The same content always gives the same text, so unchanged files are easy to spot. */
     fun encode(): String {
         val tasks = tasks.sortedBy { it.id }.joinToString(",") { t ->
-            """{"id":${t.id},"title":${JSONObject.quote(t.title)},"weight":${t.weight.units},"date":"${t.date}","done":${t.done},"changedAt":${t.changedAt},"tickedAt":${t.tickedAt}}"""
+            """{"id":${t.id},"title":${JSONObject.quote(t.title)},"weight":${t.weight.units},"date":"${t.date}","done":${t.done},"changedAt":${t.changedAt},"tickedAt":${t.tickedAt}${timeField(t.time)}}"""
         }
         val gone = gone.toSortedMap().entries.joinToString(",") { "\"${it.key}\":${it.value}" }
         val summits = JSONArray(summits.sorted())
         // 1.9 doesn't know this part and skips it, but still gets the tasks that come of it.
         val repeats = if (repeats.isEmpty()) "" else ",\"repeats\":[" + repeats.sortedBy { it.id }.joinToString(",") { it.encode() } + "]"
-        return """{"v":1,"tasks":[$tasks],"gone":{$gone},"summits":$summits,"light":"$light","dailyCap":$dailyCap,"settingsAt":$settingsAt$repeats}"""
+        val focused = if (focused.isEmpty()) "" else ",\"focused\":{" + focused.toSortedMap().entries.joinToString(",") { "\"${it.key}\":${it.value}" } + "}"
+        return """{"v":1,"tasks":[$tasks],"gone":{$gone},"summits":$summits,"light":"$light","dailyCap":$dailyCap,"settingsAt":$settingsAt$repeats$focused}"""
     }
 
     companion object {
-        fun of(s: AppState) = SyncDoc(s.tasks, s.gone, s.summits, s.settings.light, s.settings.dailyCap, s.settingsAt, s.repeats)
+        fun of(s: AppState) = SyncDoc(s.tasks, s.gone, s.summits, s.settings.light, s.settings.dailyCap, s.settingsAt, s.repeats, s.focused)
 
         /** Null for anything damaged, or written by a later version in a way this one doesn't know. */
         fun decode(text: String): SyncDoc? = runCatching {
@@ -47,6 +49,7 @@ internal data class SyncDoc(
                 dailyCap = json.getInt("dailyCap").coerceIn(1, 99),
                 settingsAt = json.getLong("settingsAt"),
                 repeats = readRepeats(json),
+                focused = readFocused(json),
             )
         }.getOrNull()
     }
@@ -54,6 +57,9 @@ internal data class SyncDoc(
 
 internal fun readRepeats(json: JSONObject): List<Repeat> =
     json.optJSONArray("repeats")?.let { a -> (0 until a.length()).map { readRepeat(a.getJSONObject(it)) } } ?: emptyList()
+
+internal fun readFocused(json: JSONObject): Map<Long, Int> =
+    json.optJSONObject("focused")?.let { f -> f.keys().asSequence().associate { it.toLong() to f.getInt(it) } } ?: emptyMap()
 
 internal fun readTask(t: JSONObject) = Task(
     id = t.getLong("id"),
@@ -63,6 +69,7 @@ internal fun readTask(t: JSONObject) = Task(
     done = t.optBoolean("done"),
     changedAt = t.optLong("changedAt"),
     tickedAt = t.optLong("tickedAt"),
+    time = t.optInt("time", -1),
 )
 
 /**
@@ -78,7 +85,7 @@ internal fun AppState.merge(other: SyncDoc): AppState {
         val a = mine[id]
         val b = theirs[id]
         if (a == null || b == null) a ?: b!! else {
-            val rest = maxOf(a, b, compareBy({ it.changedAt }, { it.date }, { it.weight }))
+            val rest = maxOf(a, b, compareBy({ it.changedAt }, { it.date }, { it.weight }, { it.time }))
             val tick = maxOf(a, b, compareBy({ it.tickedAt }, { it.done }))
             rest.copy(done = tick.done, tickedAt = tick.tickedAt)
         }
@@ -93,8 +100,9 @@ internal fun AppState.merge(other: SyncDoc): AppState {
         settings = if (theirSettings) settings.copy(light = other.light, dailyCap = other.dailyCap) else settings,
         settingsAt = maxOf(settingsAt, other.settingsAt),
         repeats = (repeats + other.repeats).groupBy { it.id }.toSortedMap().values.map { same ->
-            same.maxWith(compareBy({ it.changedAt }, { it.days }, { it.weight }, { it.from }))
+            same.maxWith(compareBy({ it.changedAt }, { it.days }, { it.weight }, { it.from }, { it.time }))
         },
+        focused = (focused.keys + other.focused.keys).associateWith { maxOf(focused[it] ?: 0, other.focused[it] ?: 0) },
         // A task finished or deleted elsewhere needs no more focus here.
         focus = focus?.takeIf { f -> merged.any { it.id == f.taskId && (!it.done || mine[f.taskId]?.done == true) } },
     )

@@ -49,7 +49,11 @@ import kotlinx.coroutines.delay
 
 private data class Tab(val label: String, val icon: ImageVector)
 
-private val TABS = listOf(Tab("Home", Icons.Home), Tab("Focus", Icons.Timer), Tab("Settings", Icons.Tune))
+private val TABS = listOf(Tab("Home", Icons.Home), Tab("Focus", Icons.Timer), Tab("Climbs", Icons.Flag), Tab("Settings", Icons.Tune))
+
+const val TAB_FOCUS = 1
+const val TAB_CLIMBS = 2
+const val TAB_SETTINGS = 3
 
 /** Which tab is open, held outside [App] so menus and shortcuts can change it too. */
 class Navigator(tab: Int = 0) {
@@ -127,7 +131,8 @@ fun App(
         val padding = PaddingValues(0.dp)
         Crossfade(navigator.tab, animationSpec = tween(160)) { tab -> when (tab) {
             0 -> HomeScreen(state, today, navigator, padding, showScene, addFocus, onFocus = { navigator.tab = 1 })
-            1 -> PomodoroScreen(state, today, padding, showScene, justFinished, onStart = { justFinished = null })
+            TAB_FOCUS -> PomodoroScreen(state, today, padding, showScene, justFinished, onStart = { justFinished = null })
+            TAB_CLIMBS -> ClimbsScreen(state, today)
             else -> SettingsScreen(state, padding, version, widgetSettings, settingsExtras)
         } }
     }

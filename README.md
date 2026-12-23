@@ -38,6 +38,9 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
   the boulder up in front of you.
 - **Repeat**: press **⋯** on a task and pick the days it comes back, or **Every day**. Skip one day or stop at any time.
 - **Tomorrow**: switch from **Today** to **Tomorrow** above the list to plan ahead. Those tasks are there when the day begins.
+- **Reminders**: press **⋯** on a task and pick a time, or turn on one **Evening nudge** in Settings for days that aren't finished.
+  On Windows they come while Uphill is open.
+- **Climbs**: a calendar of the days you finished, with your streaks and focus time.
 - **Focus**: pick a task and a length (up to three hours); the climber pushes slowly while the ring
   timer runs, and the task completes when it ends.
 - **Settings**: light or dark mode, warm lamp or light that follows the clock, focus length, tasks per day, and the

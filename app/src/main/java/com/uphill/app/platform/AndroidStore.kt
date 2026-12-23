@@ -11,9 +11,11 @@ fun TaskStore.init(context: Context) {
     val app = context.applicationContext
     prepareGoogle(app)
     init(app.filesDir) {
+        Notifier.refresh(app)
         syncSoon(app)
         TaskWidget().updateAll(app)
     }
+    Notifier.refresh(app)
     // Not part of Android's backup: a new phone must not pass for this one.
     Sync.init(app.noBackupFilesDir)
 }

@@ -19,6 +19,8 @@ data class Repeat(
     /** The first day it decides about. Earlier ones stay as they are. */
     val from: String,
     val changedAt: Long = 0,
+    /** As in [Task.time]. */
+    val time: Int = -1,
 ) {
     fun on(day: LocalDate) = days and bit(day) != 0
 
@@ -58,13 +60,13 @@ internal fun AppState.withRepeats(today: LocalDate): AppState {
     val key = today.toString()
     val kept = tasks.mapNotNull { t ->
         val r = if (t.done || t.date <= key) null else repeats.firstOrNull { it.id != t.id && it.made(t) && t.date >= it.from }
-        if (r == null) t else if (r.on(LocalDate.parse(t.date))) t.copy(weight = r.weight) else null
+        if (r == null) t else if (r.on(LocalDate.parse(t.date))) t.copy(weight = r.weight, time = r.time) else null
     }
     val there = kept.mapTo(HashSet()) { it.id }
     val new = (0 until AHEAD).map(today::plusDays).flatMap { day ->
         repeats.filter { it.on(day) && day.toString() >= it.from && it.idOn(day) !in there && it.idOn(day) !in gone }
             // Not stamped with a time: a device that makes it later must not undo a tick made in between.
-            .map { Task(it.idOn(day), it.title, it.weight, day.toString()) }
+            .map { Task(it.idOn(day), it.title, it.weight, day.toString(), time = it.time) }
     }
     return if (new.isEmpty() && kept == tasks) this else copy(tasks = kept + new)
 }
@@ -76,8 +78,12 @@ internal fun readRepeat(r: JSONObject) = Repeat(
     days = r.getInt("days") and Repeat.EVERY_DAY,
     from = LocalDate.parse(r.getString("from")).toString(),
     changedAt = r.optLong("changedAt"),
+    time = r.optInt("time", -1),
 )
 
 /** Always the same text for the same repeat. */
 internal fun Repeat.encode() =
-    """{"id":$id,"title":${JSONObject.quote(title)},"weight":${weight.units},"days":$days,"from":"$from","changedAt":$changedAt}"""
+    """{"id":$id,"title":${JSONObject.quote(title)},"weight":${weight.units},"days":$days,"from":"$from","changedAt":$changedAt${timeField(time)}}"""
+
+/** Left out when there is none, so that files stay as they were. */
+internal fun timeField(time: Int) = if (time < 0) "" else ",\"time\":$time"

@@ -35,6 +35,8 @@ object TaskStore {
     private const val KEEP_DAYS = 45L
     /** Longer than tasks are kept, so a device that was away can't bring one back. */
     private const val KEEP_GONE = 60 * 24 * 3600_000L
+    /** On top of the above: a bit over a year of focus sessions. */
+    private const val KEEP_FOCUSED = 340 * 24 * 3600_000L
     private val changes = Any()
     /** The day whose repeating tasks were last looked after. */
     @Volatile private var settled: LocalDate? = null
@@ -104,7 +106,7 @@ object TaskStore {
         s.copy(
             tasks = s.tasks.map { if (it.id == id) it.copy(id = lasting) else it },
             focus = s.focus?.let { if (it.taskId == id) it.copy(taskId = lasting) else it },
-            repeats = s.repeats + Repeat(lasting, task.title, task.weight, days, from),
+            repeats = s.repeats + Repeat(lasting, task.title, task.weight, days, from, time = task.time),
         )
     }
 
@@ -128,6 +130,15 @@ object TaskStore {
         s.copy(
             tasks = s.tasks.map { if (it.id == id) it.copy(weight = weight) else it },
             repeats = s.repeats.map { if (it.id == repeat?.id) it.copy(weight = weight) else it },
+        )
+    }
+
+    /** Reminds of a task at [time], as in [Task.time], and of the ones to come if it repeats. */
+    fun setTime(id: Long, time: Int) = update { s ->
+        val repeat = s.tasks.firstOrNull { it.id == id }?.let(s::repeatOf)
+        s.copy(
+            tasks = s.tasks.map { if (it.id == id) it.copy(time = time) else it },
+            repeats = s.repeats.map { if (it.id == repeat?.id) it.copy(time = time) else it },
         )
     }
 
@@ -169,6 +180,8 @@ object TaskStore {
         update { it.copy(settings = it.settings.copy(widgetTheme = WidgetTheme.CUSTOM, widgetCustom = palette)) }
 
     fun setWidgetOpacity(opacity: Int) = update { it.copy(settings = it.settings.copy(widgetOpacity = opacity)) }
+
+    fun setEveningNudge(hour: Int) = update { it.copy(settings = it.settings.copy(eveningNudge = hour)) }
 
     fun setLockScreen(on: Boolean) = update { it.copy(settings = it.settings.copy(lockScreen = on)) }
 
@@ -212,7 +225,10 @@ object TaskStore {
         val left = after.tasks.map { it.id }.toSet()
         val shared = before.settings.light != after.settings.light || before.settings.dailyCap != after.settings.dailyCap
         val repeated = before.repeats.associateBy { it.id }
+        val session = before.focus?.takeIf { it != after.focus }
+        val minutes = session?.let { (minOf(now, it.endsAt) - it.startedAt) / 60_000 }?.toInt() ?: 0
         return after.copy(
+            focused = if (session != null && minutes > 0) after.focused + (session.startedAt to minutes) else after.focused,
             repeats = after.repeats.map { r ->
                 val was = repeated[r.id]
                 if (r == was) r else r.copy(changedAt = maxOf(now, (was?.changedAt ?: 0) + 1))
@@ -220,7 +236,7 @@ object TaskStore {
             tasks = after.tasks.map { t ->
                 val was = old[t.id] ?: return@map t.copy(changedAt = now, tickedAt = now)
                 t.copy(
-                    changedAt = if (t.date != was.date || t.weight != was.weight) maxOf(now, was.changedAt + 1) else was.changedAt,
+                    changedAt = if (t.date != was.date || t.weight != was.weight || t.time != was.time) maxOf(now, was.changedAt + 1) else was.changedAt,
                     tickedAt = if (t.done != was.done) maxOf(now, was.tickedAt + 1) else was.tickedAt,
                 )
             },
@@ -251,7 +267,7 @@ object TaskStore {
     private fun prune(s: AppState): AppState {
         val cutoff = today().minusDays(KEEP_DAYS).toString()
         val forget = System.currentTimeMillis() - KEEP_GONE
-        return s.copy(tasks = s.tasks.filter { it.date >= cutoff }, gone = s.gone.filterValues { it > forget }, repeats = s.repeats.filter { it.days != 0 || it.changedAt > forget })
+        return s.copy(tasks = s.tasks.filter { it.date >= cutoff }, gone = s.gone.filterValues { it > forget }, repeats = s.repeats.filter { it.days != 0 || it.changedAt > forget }, focused = s.focused.filterKeys { it > forget - KEEP_FOCUSED })
     }
 
     /** Reads the saved tasks, or, if that file is damaged, the copy made the last time one was read. */
@@ -288,10 +304,11 @@ object TaskStore {
                 widgetCustom = widgetCustom(it),
                 widgetOpacity = it.optInt("widgetOpacity", plain.widgetOpacity),
                 dismissedUpdate = it.optString("dismissedUpdate"),
+                eveningNudge = it.optInt("eveningNudge").coerceIn(0, 23),
             )
         } ?: Settings()
         val gone = json.optJSONObject("gone")?.let { g -> g.keys().asSequence().associate { it.toLong() to g.getLong(it) } } ?: emptyMap()
-        AppState(tasks, settings, summits, focus, gone, json.optLong("settingsAt"), readRepeats(json))
+        AppState(tasks, settings, summits, focus, gone, json.optLong("settingsAt"), readRepeats(json), readFocused(json))
     }.getOrNull()
 
     /** Before 1.8 there was only a background colour. One the user had picked stays; the others now follow the scene. */
@@ -312,12 +329,14 @@ object TaskStore {
                     put("id", t.id); put("title", t.title); put("weight", t.weight.units)
                     put("date", t.date); put("done", t.done)
                     put("changedAt", t.changedAt); put("tickedAt", t.tickedAt)
+                    if (t.time >= 0) put("time", t.time)
                 })
             }
         })
         put("summits", JSONArray(s.summits.sorted()))
         put("gone", JSONObject().apply { s.gone.forEach { (id, at) -> put("$id", at) } })
         put("settingsAt", s.settingsAt)
+        put("focused", JSONObject().apply { s.focused.forEach { (at, minutes) -> put("$at", minutes) } })
         put("repeats", JSONArray(s.repeats.map { JSONObject(it.encode()) }))
         put("settings", JSONObject().apply {
             put("theme", s.settings.theme.name)
@@ -334,6 +353,7 @@ object TaskStore {
             put("widgetHours", JSONArray((0..23).map { hour -> s.settings.widgetPalette(hour).run { JSONArray(listOf(background, text, circle)) } }))
             put("widgetOpacity", s.settings.widgetOpacity)
             put("dismissedUpdate", s.settings.dismissedUpdate)
+            put("eveningNudge", s.settings.eveningNudge)
         })
         s.focus?.let { f ->
             put("focus", JSONObject().apply {

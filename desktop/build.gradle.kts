@@ -7,7 +7,7 @@ plugins {
 }
 
 // -PappVersion=1.0.0 builds an "old" app, to see the update banner.
-val appVersion = providers.gradleProperty("appVersion").getOrElse("1.10.0")
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.11.0")
 
 // For tests only. -PupdateFeed=http://localhost:8000/update.json installs updates from there; -PtestCopy=x
 // makes a Mac app with an identity, tasks and widget of its own, to run beside the real one.
@@ -28,6 +28,8 @@ sourceSets.main {
 }
 
 sourceSets.test { kotlin.setSrcDirs(listOf("test")) }
+// The app has one task list per process, so tests that use it must not share one.
+tasks.withType<Test> { setForkEvery(1) }
 
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 java { targetCompatibility = JavaVersion.VERSION_17; sourceCompatibility = JavaVersion.VERSION_17 }
@@ -103,12 +105,13 @@ if (System.getProperty("os.name").startsWith("Mac")) {
         )
     }
     val widgetReload = tasks.register<Exec>("widgetReload") {
-        inputs.file(File(source, "Reload.swift"))
+        val code = listOf("Reload.swift", "Notify.swift").map { File(source, it) }
+        inputs.files(code)
         outputs.file(File(output, "libUphillReload.dylib"))
         commandLine(
             "xcrun", "swiftc", "-O", "-parse-as-library", "-emit-library", "-module-name", "UphillReload", "-target", "$arch-apple-macos11.0",
             "-Xlinker", "-install_name", "-Xlinker", "@rpath/libUphillReload.dylib",
-            "-o", File(output, "libUphillReload.dylib").path, File(source, "Reload.swift").path,
+            "-o", File(output, "libUphillReload.dylib").path, *code.map { it.path }.toTypedArray(),
         )
     }
     fun run(vararg command: String) = check(ProcessBuilder(*command).inheritIO().start().waitFor() == 0) { "${command[0]} failed" }
