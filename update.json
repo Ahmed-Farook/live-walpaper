@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.8.0",
-  "body": "Unfinished tasks come first, and you can add tasks from the widget and pick its colors.",
+  "tag_name": "v1.9.0",
+  "body": "Your tasks can now stay the same on your phone and computers, through your own Google account.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:411438bbc6b212f635665166108f80fc869e1878dd79d2c39255830e5a682b89"
+      "digest": "sha256:da38ccb1b5986f5cab19d51e71908303d9edbab8c08e8cbe27b501226da5a014"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:f5e2594b9e08cf85ebbc4c5c1ed5f6a835f8dd3dfd22adfcd4375da1654e1e07"
+      "digest": "sha256:419eeb11cc4a3dbad068d7fd2fb92c2503743183efb47e3bb76b083d7d72047d"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:c141db945d676de0ec3b62c486dadafbc828c21f6c681c300995b0c063755f4d"
+      "digest": "sha256:0afa6d04c67d7aa47f4fed8ab71deb610e6ddcd059712f4f4e1cb045e19b9c09"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:b44185af1bd6c1ad8b97c58b37d1d1a24afc168d41b9cd8283c8f1f85a4fceef"
+      "digest": "sha256:95e9e5c06914ec58ac6d55273948d02bcf10f7f6f40187a3f40c152819b55f52"
     }
   ]
 }
