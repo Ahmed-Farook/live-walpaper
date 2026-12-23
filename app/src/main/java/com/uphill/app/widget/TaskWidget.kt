@@ -32,17 +32,19 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import java.time.LocalTime
 import kotlin.math.roundToInt
 import com.uphill.app.R
 import com.uphill.app.data.TaskStore
 import com.uphill.app.platform.init
 import com.uphill.app.scene.SceneModel
+import com.uphill.app.data.widgetPalette
+import com.uphill.app.ui.AddTaskActivity
 import com.uphill.app.ui.MainActivity
 import com.uphill.app.ui.WidgetColors
 
@@ -59,13 +61,13 @@ class TaskWidget : GlanceAppWidget() {
     @Composable
     private fun Content() {
         val state by TaskStore.state.collectAsState()
-        val tasks = state.tasksOn(TaskStore.today())
+        val tasks = state.listOn(TaskStore.today())
         val target = SceneModel.target(state)
-        val colors = WidgetColors(state.settings)
+        val colors = WidgetColors(state.settings.widgetPalette(LocalTime.now().hour), state.settings.widgetOpacity)
         Column(
-            GlanceModifier.fillMaxSize().background(fixed(colors.background)).cornerRadius(20.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+            GlanceModifier.fillMaxSize().background(fixed(colors.background)).cornerRadius(20.dp).padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
         ) {
-            Row(GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>())) {
+            Row(GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>()), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Today's climb",
                     style = TextStyle(color = fixed(colors.text), fontSize = 18.sp, fontWeight = FontWeight.Bold),
@@ -73,15 +75,21 @@ class TaskWidget : GlanceAppWidget() {
                 Spacer(GlanceModifier.defaultWeight())
                 Text(
                     if (tasks.isEmpty()) "" else "${(target.progress * 100).roundToInt()}%",
-                    style = TextStyle(color = fixed(colors.accent), fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = fixed(colors.circle), fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                )
+                Image(
+                    ImageProvider(R.drawable.widget_add),
+                    contentDescription = "Add a task",
+                    // Larger than it looks, so it is easy to hit.
+                    modifier = GlanceModifier.size(44.dp).padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp).clickable(actionStartActivity<AddTaskActivity>()),
+                    colorFilter = ColorFilter.tint(fixed(colors.circle)),
                 )
             }
-            Spacer(GlanceModifier.height(6.dp))
             if (tasks.isEmpty()) {
                 Text(
-                    "No rocks yet. Tap to pick today's.",
+                    "No rocks yet. Tap + to add one.",
                     style = TextStyle(color = fixed(colors.muted), fontSize = 16.sp),
-                    modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>()),
+                    modifier = GlanceModifier.clickable(actionStartActivity<AddTaskActivity>()),
                 )
             } else {
                 LazyColumn {
@@ -96,7 +104,7 @@ class TaskWidget : GlanceAppWidget() {
                                 ImageProvider(if (task.done) R.drawable.widget_done else R.drawable.widget_open),
                                 contentDescription = if (task.done) "Done" else "Not done",
                                 modifier = GlanceModifier.size(28.dp),
-                                colorFilter = ColorFilter.tint(fixed(if (task.done) colors.accent else colors.muted)),
+                                colorFilter = ColorFilter.tint(fixed(colors.circle)),
                             )
                             Text(
                                 task.title,

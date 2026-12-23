@@ -46,8 +46,21 @@ struct TaskFile {
         }
     }
 
+    /// As every list shows them: what is left to do first, then what is done.
+    func list(on date: Date) -> [Task] {
+        let all = tasks(on: date)
+        return all.filter { !$0.done } + all.filter(\.done)
+    }
+
     private var settings: [String: Any] { json["settings"] as? [String: Any] ?? [:] }
-    var color: Int { settings["widgetColor"] as? Int ?? 0x140C07 }
+    /// Background, text and circles at an hour of the day. The app works them out for all 24.
+    func colors(at hour: Int) -> [Int] {
+        let hours = settings["widgetHours"] as? [[Int]] ?? []
+        return hours.indices.contains(hour) && hours[hour].count == 3 ? hours[hour] : [0x140C07, 0xF7EEE1, 0xF2A33A]
+    }
+
+    /// uphill://add and uphill://open, answered by the app.
+    static func link(_ action: String) -> URL { URL(string: "\(folder.lastPathComponent.lowercased())://\(action)")! }
 
     // MARK: Ticking
 

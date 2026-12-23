@@ -47,8 +47,9 @@ data class Settings(
     val desktopWallpaper: Boolean = false,
     /** Mac only: also keep a still of the scene as the system wallpaper, which the lock screen shows. */
     val lockScreen: Boolean = false,
-    /** Android only: the home-screen widget's background, as RRGGBB, and how solid it is in percent. */
-    val widgetColor: Int = 0x140C07,
+    /** The widget's colours: a time of day, or [widgetCustom]. How solid it is, in percent, counts on Android only. */
+    val widgetTheme: WidgetTheme = WidgetTheme.AUTO,
+    val widgetCustom: WidgetPalette = WidgetTheme.LAMP,
     val widgetOpacity: Int = 100,
     /** The version whose update banner was closed; only a newer one shows it again. */
     val dismissedUpdate: String = "",
@@ -65,6 +66,9 @@ data class AppState(
         val key = day.toString()
         return tasks.filter { it.date == key }
     }
+
+    /** The day's tasks as every list shows them: what is left to do first, then what is done. */
+    fun listOn(day: LocalDate): List<Task> = tasksOn(day).sortedBy { it.done }
 
     /** Unfinished tasks from earlier days, offered for carrying over to today. */
     fun leftovers(today: LocalDate): List<Task> {

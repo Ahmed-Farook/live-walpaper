@@ -18,9 +18,9 @@ import com.uphill.app.data.LightMode
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.ThemeMode
 
-/** Settings common to every platform; [extras] adds what only one of them has. */
+/** Settings common to every platform; [extras] adds what only one of them has, and [widget] its widget's options. */
 @Composable
-fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: String, extras: @Composable () -> Unit) {
+fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: String, widget: @Composable () -> Unit, extras: @Composable () -> Unit) {
     val settings = state.settings
     Column(Modifier.fillMaxSize().background(P.bg).verticalScroll(rememberScrollState()).padding(contentPadding)) {
         ScreenHeader("Settings")
@@ -31,8 +31,8 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
                 { TaskStore.setTheme(it) },
             )
         }
-        // The widget and wallpaper are the best hidden features, so they come early.
-        extras()
+        // The wallpaper is a computer's most hidden feature, so it comes early there.
+        if (M.desktop) extras()
 
         Group("Scene light", "Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.") {
             Segmented(
@@ -55,11 +55,9 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
             )
         }
 
-        Text(
-            "Uphill $version",
-            style = Type.small, color = P.textTertiary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 28.dp),
-        )
+        if (!M.desktop) extras()
+        widget()
+        VersionRow(version)
     }
 }
 

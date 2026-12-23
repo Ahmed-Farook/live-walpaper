@@ -7,7 +7,7 @@ plugins {
 }
 
 // -PappVersion=1.0.0 builds an "old" app, to see the update banner.
-val appVersion = providers.gradleProperty("appVersion").getOrElse("1.7.0")
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.8.0")
 
 // For tests only. -PupdateFeed=http://localhost:8000/update.json installs updates from there; -PtestCopy=x
 // makes a Mac app with an identity, tasks and widget of its own, to run beside the real one.
@@ -57,6 +57,11 @@ compose.desktop {
                 bundleID = bundle
                 iconFile = file("icons/icon.icns")
                 appCategory = "public.app-category.productivity"
+                // Links from the widget. A test copy answers to its own, not to the real app's.
+                infoPlist {
+                    extraKeysRawXml = "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>$bundle</string>" +
+                        "<key>CFBundleURLSchemes</key><array><string>${macFolder.lowercase()}</string></array></dict></array>"
+                }
             }
             windows {
                 iconFile = file("icons/icon.ico")

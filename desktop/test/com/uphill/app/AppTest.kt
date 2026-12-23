@@ -23,6 +23,7 @@ import com.uphill.app.data.AppState
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.ThemeMode
 import com.uphill.app.data.Weight
+import com.uphill.app.data.WidgetPalette
 import com.uphill.app.scene.SceneAnimator
 import com.uphill.app.scene.SceneModel
 import com.uphill.app.scene.SceneRenderer
@@ -103,7 +104,8 @@ class AppTest {
         assertEquals(90, TaskStore.state.value.settings.focusMinutes)
 
         // Every setting comes back after a restart.
-        TaskStore.setWidget(0xFFFFFF, 40)
+        TaskStore.setWidgetColors(WidgetPalette(0xFFFFFF, 0x112233, 0x445566))
+        TaskStore.setWidgetOpacity(40)
         TaskStore.save()
         assertEquals(TaskStore.state.value.settings, TaskStore.decode(File(folder, "uphill.json"))!!.settings)
         rule.onNodeWithText("Set as wallpaper").performScrollTo().performClick()

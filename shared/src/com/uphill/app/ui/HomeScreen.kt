@@ -73,7 +73,7 @@ fun HomeScreen(
     addFocus: FocusRequester,
     onFocus: (Long) -> Unit,
 ) {
-    val tasks = state.tasksOn(today)
+    val tasks = state.listOn(today)
     val leftovers = state.leftovers(today)
     val target = SceneModel.target(state)
     val cap = state.settings.dailyCap
@@ -131,8 +131,11 @@ fun HomeScreen(
             }
         }
         items(tasks, key = { it.id }) { task ->
-            TaskRow(task, focusing = state.focus?.taskId == task.id, onFocus = { onFocus(task.id) })
-            Divider(start = M.textStart)
+            // A ticked task slides down to the finished ones instead of jumping there.
+            Column(Modifier.animateItem()) {
+                TaskRow(task, focusing = state.focus?.taskId == task.id, onFocus = { onFocus(task.id) })
+                Divider(start = M.textStart)
+            }
         }
         item {
             if (tasks.size < cap) AddTask(addFocus)
@@ -192,11 +195,11 @@ private fun headline(total: Int, done: Int, progress: Float): String = when {
     else -> "${(progress * 100).roundToInt()}% up · $done of $total done"
 }
 
-/** One segment per task, as wide as its weight; filled when done. */
+/** One segment per task, as wide as its weight; the finished ones come first and are filled. */
 @Composable
 private fun ProgressSegments(tasks: List<Task>, modifier: Modifier) {
     Row(modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        tasks.forEach { t ->
+        tasks.sortedByDescending { it.done }.forEach { t ->
             Box(
                 Modifier.weight(t.weight.units.toFloat()).height(6.dp).clip(RoundedCornerShape(3.dp))
                     .background(animateColorAsState(if (t.done) P.accent else P.surfaceStrong, tween(350)).value),
@@ -264,11 +267,14 @@ private fun TaskRow(task: Task, focusing: Boolean, onFocus: () -> Unit) {
  * it is, and the round button adds it. Everything stays on one line above the keyboard.
  */
 @Composable
-private fun AddTask(focus: FocusRequester) {
+internal fun AddTask(focus: FocusRequester, onAdded: () -> Unit = {}) {
     var title by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf(Weight.MEDIUM) }
     fun submit() {
-        if (TaskStore.add(title, weight)) title = ""
+        if (TaskStore.add(title, weight)) {
+            title = ""
+            onAdded()
+        }
     }
     Row(
         Modifier.padding(horizontal = 16.dp).padding(top = 14.dp).fillMaxWidth().height(M.field)

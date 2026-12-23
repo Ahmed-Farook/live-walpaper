@@ -251,18 +251,20 @@ object Icons {
  * off the boulder is pushed to its new place; then it rests and only refreshes the light.
  */
 @Composable
-fun SceneView(state: AppState, modifier: Modifier = Modifier) {
+fun SceneView(state: AppState, modifier: Modifier = Modifier, hour: Float? = null) {
+    // A given hour shows the scene in that light, whatever the clock says.
+    fun target() = SceneModel.target(state).let { if (hour == null) it else it.copy(hour = hour, lamp = false) }
     val renderer = remember { SceneRenderer() }
     val animator = remember { SceneAnimator() }
     // Draw the first frame straight away rather than waiting for the animation loop.
-    var frame by remember { mutableStateOf<Frame?>(animator.step(SceneModel.target(state), 0f).first) }
-    LaunchedEffect(state) {
+    var frame by remember { mutableStateOf<Frame?>(animator.step(target(), 0f).first) }
+    LaunchedEffect(state, hour) {
         var last = 0L
         while (true) {
             val t = withFrameNanos { it }
             val dt = if (last == 0L) 0f else ((t - last) / 1e9f).coerceAtMost(0.1f)
             last = t
-            val target = SceneModel.target(state)
+            val target = target()
             val (f, animating) = animator.step(target, dt)
             val moved = f.progress != frame?.progress
             frame = f
@@ -282,9 +284,9 @@ fun SceneView(state: AppState, modifier: Modifier = Modifier) {
 
 /** The scene as a rounded hero card. */
 @Composable
-fun SceneCard(state: AppState, modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
+fun SceneCard(state: AppState, modifier: Modifier = Modifier, hour: Float? = null, overlay: @Composable BoxScope.() -> Unit = {}) {
     Box(modifier.clip(RoundedCornerShape(20.dp))) {
-        SceneView(state, Modifier.matchParentSize())
+        SceneView(state, Modifier.matchParentSize(), hour)
         overlay()
     }
 }

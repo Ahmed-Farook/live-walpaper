@@ -50,9 +50,9 @@ class MacWidget(dataFolder: File) {
 fun MacWidgetSettings(state: AppState) {
     Group(
         "Widget",
-        "Ticks tasks off from your desktop, even while Uphill is closed. To add it, right-click the desktop, choose Edit Widgets and " +
+        "Ticks tasks off from your desktop, even while Uphill is closed, and + adds a new one. To add it, right-click the desktop, choose Edit Widgets and " +
             "search for Uphill. Needs macOS 14 or later.",
     ) {}
     WidgetLook(state, seeThrough = false)
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(8.dp))
 }

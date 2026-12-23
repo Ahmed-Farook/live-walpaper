@@ -34,9 +34,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The Android-only part of Settings: the live wallpaper and the home-screen widget. */
+/** The live wallpaper part of Settings. */
 @Composable
-fun WallpaperAndWidgetSettings(state: AppState) {
+fun WallpaperSettings() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var placement by remember { mutableStateOf(wallpaperPlacement(context)) }
@@ -72,23 +72,7 @@ fun WallpaperAndWidgetSettings(state: AppState) {
     }
 
     Column(Modifier.padding(bottom = 24.dp)) {
-        SectionTitle("Widget", modifier = Modifier.padding(bottom = 6.dp))
-        Text(
-            "Tick tasks off on your home screen. These options also open when you long-press the widget and tap its pencil or Settings.",
-            style = Type.caption, color = P.textSecondary,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        WidgetLook(state)
-        val widgets = remember { AppWidgetManager.getInstance(context) }
-        if (widgets.isRequestPinAppWidgetSupported) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                SecondaryButton("Add widget to home screen") {
-                    widgets.requestPinAppWidget(ComponentName(context, TaskWidgetReceiver::class.java), null, null)
-                }
-            }
-        }
-
-        SectionTitle("Live wallpaper", modifier = Modifier.padding(top = 24.dp, bottom = 6.dp))
+        SectionTitle("Live wallpaper", modifier = Modifier.padding(bottom = 6.dp))
         Text(
             "The climb, on your home or lock screen. The boulder moves whenever you finish a task.",
             style = Type.caption, color = P.textSecondary,
@@ -106,6 +90,29 @@ fun WallpaperAndWidgetSettings(state: AppState) {
             style = Type.caption, color = P.textSecondary,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
+    }
+}
+
+/** The home-screen widget part of Settings. */
+@Composable
+fun WidgetSettings(state: AppState) {
+    val context = LocalContext.current
+    Column(Modifier.padding(bottom = 8.dp)) {
+        SectionTitle("Widget", modifier = Modifier.padding(bottom = 6.dp))
+        Text(
+            "Tick off and add tasks on your home screen. Long-press the widget to get back to these options.",
+            style = Type.caption, color = P.textSecondary,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        WidgetLook(state)
+        val widgets = remember { AppWidgetManager.getInstance(context) }
+        if (widgets.isRequestPinAppWidgetSupported) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                SecondaryButton("Add widget to home screen") {
+                    widgets.requestPinAppWidget(ComponentName(context, TaskWidgetReceiver::class.java), null, null)
+                }
+            }
+        }
     }
 }
 

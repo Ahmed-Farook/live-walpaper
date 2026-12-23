@@ -122,8 +122,12 @@ object TaskStore {
 
     fun setTheme(theme: ThemeMode) = update { it.copy(settings = it.settings.copy(theme = theme)) }
 
-    fun setWidget(color: Int, opacity: Int) =
-        update { it.copy(settings = it.settings.copy(widgetColor = color, widgetOpacity = opacity)) }
+    fun setWidgetTheme(theme: WidgetTheme) = update { it.copy(settings = it.settings.copy(widgetTheme = theme)) }
+
+    fun setWidgetColors(palette: WidgetPalette) =
+        update { it.copy(settings = it.settings.copy(widgetTheme = WidgetTheme.CUSTOM, widgetCustom = palette)) }
+
+    fun setWidgetOpacity(opacity: Int) = update { it.copy(settings = it.settings.copy(widgetOpacity = opacity)) }
 
     fun setLockScreen(on: Boolean) = update { it.copy(settings = it.settings.copy(lockScreen = on)) }
 
@@ -209,13 +213,25 @@ object TaskStore {
                 dailyCap = it.optInt("dailyCap", MAX_TASKS_PER_DAY),
                 desktopWallpaper = it.optBoolean("desktopWallpaper"),
                 lockScreen = it.optBoolean("lockScreen"),
-                widgetColor = it.optInt("widgetColor", plain.widgetColor),
+                widgetTheme = widgetTheme(it),
+                widgetCustom = widgetCustom(it),
                 widgetOpacity = it.optInt("widgetOpacity", plain.widgetOpacity),
                 dismissedUpdate = it.optString("dismissedUpdate"),
             )
         } ?: Settings()
         AppState(tasks, settings, summits, focus)
     }.getOrNull()
+
+    /** Before 1.8 there was only a background colour. One the user had picked stays; the others now follow the scene. */
+    private fun widgetTheme(json: JSONObject): WidgetTheme =
+        runCatching { WidgetTheme.valueOf(json.getString("widgetTheme")) }.getOrElse {
+            if (json.optInt("widgetColor", WidgetTheme.LAMP.background) == WidgetTheme.LAMP.background) WidgetTheme.AUTO else WidgetTheme.CUSTOM
+        }
+
+    private fun widgetCustom(json: JSONObject): WidgetPalette {
+        val plain = paletteFor(json.optInt("widgetColor", WidgetTheme.LAMP.background))
+        return WidgetPalette(plain.background, json.optInt("widgetText", plain.text), json.optInt("widgetCircle", plain.circle))
+    }
 
     private fun encode(s: AppState) = JSONObject().apply {
         put("tasks", JSONArray().apply {
@@ -234,7 +250,12 @@ object TaskStore {
             put("dailyCap", s.settings.dailyCap)
             put("desktopWallpaper", s.settings.desktopWallpaper)
             put("lockScreen", s.settings.lockScreen)
-            put("widgetColor", s.settings.widgetColor)
+            put("widgetTheme", s.settings.widgetTheme.name)
+            put("widgetColor", s.settings.widgetCustom.background)
+            put("widgetText", s.settings.widgetCustom.text)
+            put("widgetCircle", s.settings.widgetCustom.circle)
+            // For the Mac widget, which reads this file: its background, text and circles at every hour.
+            put("widgetHours", JSONArray((0..23).map { hour -> s.settings.widgetPalette(hour).run { JSONArray(listOf(background, text, circle)) } }))
             put("widgetOpacity", s.settings.widgetOpacity)
             put("dismissedUpdate", s.settings.dismissedUpdate)
         })

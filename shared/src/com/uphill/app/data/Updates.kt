@@ -9,16 +9,20 @@ import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /** A newer release. [summary] is the first sentence of its notes on GitHub; [sha256] is what its file must hash to. */
 data class Update(val version: String, val summary: String, val url: String, val sha256: String?)
+
+/** What became of the user's own request to look for an update. */
+enum class Check { IDLE, LOOKING, DONE, OFFLINE }
 
 /** How far along the update the user asked for is. */
 sealed interface UpdateStep {
@@ -28,7 +32,8 @@ sealed interface UpdateStep {
 }
 
 /**
- * Looks for a newer release on GitHub when the app opens and once a day while it stays open.
+ * Looks for a newer release on GitHub when the app opens, when the user comes back to it, and every hour
+ * while it stays open.
  * It only reads the public release page: nothing about the user or their tasks is sent. When the user
  * says so, [install] downloads the new version and puts it in place of this one.
  */
@@ -45,7 +50,7 @@ object Updates {
      *  address, and a mobile network shares one address between many phones, so it can't be the first choice. */
     private const val API = "https://api.github.com/repos/Ahmed-Farook/uphill/releases/latest"
     private const val MINUTE = 60_000L
-    private const val DAY = 24 * 60 * MINUTE
+    private const val HOUR = 60 * MINUTE
 
     private val _available = MutableStateFlow<Update?>(null)
     val available: StateFlow<Update?> = _available.asStateFlow()
@@ -54,26 +59,55 @@ object Updates {
     val step: StateFlow<UpdateStep?> = _step.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var checkedAt = 0L
+    private val nudges = Channel<Unit>(Channel.CONFLATED)
+    @Volatile private var checkedAt = 0L
+    @Volatile private var nextAt = 0L
+
+    private val _check = MutableStateFlow(Check.IDLE)
+    val check: StateFlow<Check> = _check.asStateFlow()
 
     /** Runs for as long as the app is on screen. [current] is the running version. */
     suspend fun watch(current: String) {
         if (numbers(current) == null) return // a development build
         var failures = 0
         while (true) {
-            val wait = checkedAt + DAY - System.currentTimeMillis()
-            if (wait > 0) delay(wait)
+            // Looks at the clock often instead of sleeping for the whole wait: a computer or phone that is
+            // asleep doesn't count that time, so an hour's sleep could take days.
+            if (System.currentTimeMillis() < nextAt) {
+                withTimeoutOrNull(MINUTE / 2) { nudges.receive() }
+                continue
+            }
             val notes = withContext(Dispatchers.IO) {
                 runCatching { Net.text(UPDATE_FEED ?: FILE) }.recoverCatching { Net.text(API) }.getOrNull()
             }
+            val now = System.currentTimeMillis()
             if (notes == null) {
-                delay(retryDelay(failures++))
+                nextAt = now + retryDelay(failures++)
+                if (_check.value == Check.LOOKING) _check.value = Check.OFFLINE
                 continue
             }
             failures = 0
-            checkedAt = System.currentTimeMillis()
+            checkedAt = now
+            nextAt = now + HOUR
             _available.value = parse(notes, current)
+            _check.value = if (_check.value == Check.LOOKING) Check.DONE else Check.IDLE
         }
+    }
+
+    /** The user is back at the app: a good moment to look, unless that was only minutes ago. */
+    fun returned() {
+        if (System.currentTimeMillis() - checkedAt > 5 * MINUTE) lookNow()
+    }
+
+    /** The user asked. What came of it is in [check]. */
+    fun ask() {
+        _check.value = Check.LOOKING
+        lookNow()
+    }
+
+    private fun lookNow() {
+        nextAt = 0
+        nudges.trySend(Unit)
     }
 
     /** Soon at first, as the network may only be waking up, then ever less often: 1, 2, 4… up to 30 minutes. */

@@ -29,11 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uphill.app.data.AppState
+import com.uphill.app.data.Check
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.Update
 import com.uphill.app.data.UpdateStep
@@ -48,6 +50,8 @@ import com.uphill.app.platform.UPDATE_ENDING
 @Composable
 fun UpdateBanner(state: AppState, version: String) {
     LaunchedEffect(version) { Updates.watch(version) }
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(inFront) { if (inFront) Updates.returned() }
     val available by Updates.available.collectAsState()
     val step by Updates.step.collectAsState()
     val update = available?.takeIf { it.version != state.settings.dismissedUpdate && state.focus == null }
@@ -116,6 +120,33 @@ internal fun UpdateCard(update: Update, step: UpdateStep?, onClose: () -> Unit) 
             val fraction = (step as? UpdateStep.Downloading)?.fraction ?: 1f
             Box(Modifier.fillMaxWidth().height(3.dp).background(P.surfaceStrong)) {
                 Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(P.primary))
+            }
+        }
+    }
+}
+
+/** The foot of Settings: the running version, and a way to look for a newer one without waiting. */
+@Composable
+internal fun VersionRow(version: String) {
+    val check by Updates.check.collectAsState()
+    val available by Updates.available.collectAsState()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text("Uphill $version", style = Type.body, color = P.text)
+            val news = when {
+                check == Check.LOOKING -> "Looking for updates"
+                available != null -> "Version ${available!!.version} is here"
+                check == Check.DONE -> "You have the newest version"
+                check == Check.OFFLINE -> "Couldn't reach GitHub. Try again in a moment."
+                else -> null
+            }
+            if (news != null) Text(news, style = Type.caption, color = P.textSecondary, modifier = Modifier.padding(top = 2.dp))
+        }
+        if (check != Check.LOOKING) {
+            PillButton(if (available != null) "Show update" else "Check for updates", primary = false) {
+                // Brings back a banner that was closed.
+                TaskStore.dismissUpdate("")
+                if (available == null) Updates.ask()
             }
         }
     }

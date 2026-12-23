@@ -95,6 +95,11 @@ fun main() {
             LaunchedEffect(Unit) {
                 val desktop = Desktop.getDesktop()
                 desktop.addAppEventListener(AppReopenedListener { show() }) // a click on the Dock icon
+                // The widget's links, which also start the app if need be: uphill://add, or uphill://open.
+                desktop.setOpenURIHandler { event ->
+                    show()
+                    if (event.uri.host == "add") navigator.newTask()
+                }
                 desktop.setPreferencesHandler { // the app menu's Settings, Cmd+comma
                     navigator.tab = 2
                     show()
@@ -144,9 +149,9 @@ fun main() {
                     settingsExtras = {
                         if (IS_MAC) {
                             WallpaperSettings(wallpaper, state.settings.lockScreen)
-                            MacWidgetSettings(state)
                         }
                     },
+                    widgetSettings = { if (IS_MAC) MacWidgetSettings(state) },
                 )
             }
         }

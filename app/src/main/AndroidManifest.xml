@@ -43,6 +43,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.AddTaskActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Uphill.Sheet"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
         <receiver
             android:name=".platform.UpdateReceiver"
             android:exported="false" />

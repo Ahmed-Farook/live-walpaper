@@ -46,7 +46,8 @@ class MainActivity : ComponentActivity() {
                         BuildConfig.VERSION_NAME,
                         // The bar steps aside while the keyboard is up, so the field being typed in stays in view.
                         showTabs = !WindowInsets.isImeVisible,
-                        settingsExtras = { WallpaperAndWidgetSettings(state) },
+                        widgetSettings = { WidgetSettings(state) },
+                        settingsExtras = { WallpaperSettings() },
                     )
                 }
             }

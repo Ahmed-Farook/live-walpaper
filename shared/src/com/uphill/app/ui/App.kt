@@ -82,6 +82,7 @@ fun App(
     showTabs: Boolean = true,
     navigator: Navigator = rememberSaveable(saver = Navigator.Saver) { Navigator() },
     topInset: Dp = 0.dp,
+    widgetSettings: @Composable () -> Unit = {},
     settingsExtras: @Composable () -> Unit = {},
 ) {
     var today by remember { mutableStateOf(TaskStore.today()) }
@@ -121,7 +122,7 @@ fun App(
         Crossfade(navigator.tab, animationSpec = tween(160)) { tab -> when (tab) {
             0 -> HomeScreen(state, today, padding, showScene, addFocus, onFocus = { navigator.tab = 1 })
             1 -> PomodoroScreen(state, today, padding, showScene, justFinished, onStart = { justFinished = null })
-            else -> SettingsScreen(state, padding, version, settingsExtras)
+            else -> SettingsScreen(state, padding, version, widgetSettings, settingsExtras)
         } }
     }
 

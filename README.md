@@ -51,9 +51,10 @@ internet is to ask GitHub, about once a day, whether a newer version is out; if 
 - **Gentle nudge**: if nothing is done by mid-afternoon, mist and then drizzle roll in, instead of red badges.
 - **Streak horizon**: one cairn per fully finished day in the last 30 days.
 - **Desktop widget** (Mac, macOS 14+): right-click the desktop, choose **Edit Widgets** and search for Uphill. It ticks tasks off
-  even while Uphill is closed, and its color is in **Settings > Widget**.
-- **Home-screen widget** (Android): check off tasks without opening the app. The wallpaper reacts straight away. Pick its color
-  and opacity in Settings.
+  even while Uphill is closed. **+** opens Uphill, ready for a new task.
+- **Home-screen widget** (Android): check off and add tasks without opening the app. The wallpaper reacts straight away.
+- **Widget colors**: the widget follows the wallpaper from dawn to night, keeps one of those looks, or wears any background, text and
+  circle colors you pick. They are at the bottom of Settings, with opacity on Android.
 
 ## Build for Android
 
@@ -109,7 +110,7 @@ Installed apps read the latest GitHub release to announce updates, so every rele
 - notes that **open with one short, plain sentence**, which is what the banner shows;
 - the four files under the exact names in the download table above;
 - **once it is public**, an updated `update.json` on `main`, which is where the apps look:
-  `tools/update-json.sh v1.7.0 notes.md folder-with-the-four-files > update.json`. It holds their checksums, and the apps
+  `tools/update-json.sh v1.8.0 notes.md folder-with-the-four-files > update.json`. It holds their checksums, and the apps
   refuse a file that doesn't match, so use the very files that were uploaded. It doesn't belong on the release page.
 
 To see the banner, build an "old" app: `./gradlew :desktop:run -PappVersion=1.0.0`.
