@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.9.0",
-  "body": "Your tasks can now stay the same on your phone and computers, through your own Google account.",
+  "tag_name": "v1.10.0",
+  "body": "Tasks can now repeat on the days you choose, and you can plan tomorrow today.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:da38ccb1b5986f5cab19d51e71908303d9edbab8c08e8cbe27b501226da5a014"
+      "digest": "sha256:191772d735763440ccde7a6ead73b40d322a34a7326e193f336d8759c0abd03e"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:419eeb11cc4a3dbad068d7fd2fb92c2503743183efb47e3bb76b083d7d72047d"
+      "digest": "sha256:ca1d854e2be8a31dcdb33afd8cdc211139e7bff7fa17004ffb0dd186bd0ac223"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:0afa6d04c67d7aa47f4fed8ab71deb610e6ddcd059712f4f4e1cb045e19b9c09"
+      "digest": "sha256:08c01e2b2e44ecced42e6c8cbc998631c0b55b8a4ddb4fd721dfd9cf09e8fea0"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:95e9e5c06914ec58ac6d55273948d02bcf10f7f6f40187a3f40c152819b55f52"
+      "digest": "sha256:2514268c6ce4735ebf5d225d72a60b267b17866c4998a277827e9e9c2d92e1c4"
     }
   ]
 }
