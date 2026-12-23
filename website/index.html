@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uphill: the to-do list you climb</title>
+<meta name="description" content="A free to-do app for Android, Windows and Mac. Every task you finish pushes a boulder uphill, in the app and on your live wallpaper.">
+<meta property="og:title" content="Uphill: the to-do list you climb">
+<meta property="og:description" content="Every task you finish pushes a boulder uphill, in the app and on your live wallpaper. Free for Android, Windows and Mac.">
+<meta property="og:image" content="https://raw.githubusercontent.com/Ahmed-Farook/uphill/main/website/assets/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1e0e05">
+<link rel="icon" href="/assets/icon.png">
+<link rel="apple-touch-icon" href="/assets/icon.png">
+<link rel="preload" href="/assets/font.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/style.css">
+<script type="module" src="/assets/site.js"></script>
+</head>
+<body class="home">
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="brand" href="/"><img src="/assets/icon.png" width="36" height="36" alt="">Uphill</a>
+  <nav aria-label="Main"><a href="https://github.com/Ahmed-Farook/uphill">GitHub</a><a class="button small" href="#download">Download</a></nav>
+</header>
+
+<main id="main">
+<div class="duo">
+  <div class="view">
+    <canvas id="climb" role="img" aria-label="A climber pushing a boulder up a paper-cut hill. It moves as you use the page."></canvas>
+    <p class="score" aria-live="polite"><b id="percent">33%</b><span id="count">1 of 3 done</span></p>
+  </div>
+
+  <div class="story">
+    <section data-scene="tasks">
+      <h1>The to-do list you climb</h1>
+      <p class="lead">Finish a task and the climber pushes the boulder uphill, in the app and on your wallpaper. Free for Android, Windows and Mac.</p>
+      <p class="actions"><a class="button" id="get" href="#download">Download Uphill</a><a class="link" href="#download">See all versions</a></p>
+      <div class="app">
+        <div class="app-head"><h2>Today</h2><span id="room">3 of 5</span></div>
+        <ul id="tasks"></ul>
+        <form id="add"><label class="hidden" for="title">Add a task</label><input id="title" maxlength="60" placeholder="Add a task" autocomplete="off"><button type="button" id="weight" aria-label="Weight: Medium">Medium</button><button class="plus" aria-label="Add the task">+</button></form>
+      </div>
+    </section>
+
+    <section data-scene="light">
+      <h2>The light follows your clock</h2>
+      <p class="lead">Dawn is pink, noon is gold, and the moon comes out at night. If you like one look, keep the warm lamp on all day.</p>
+      <div class="control">
+        <label for="hour">Time of day</label><output id="hour-text" for="hour"></output>
+        <input id="hour" type="range" min="0" max="23.75" step="0.25" value="20">
+      </div>
+    </section>
+
+    <section data-scene="focus">
+      <h2>Focus on one task at a time</h2>
+      <p class="lead">Pick a task and a length, up to three hours. The climber keeps pushing while the timer runs, and the task is ticked when it ends.</p>
+      <div class="timer">
+        <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92"/><circle id="ring" cx="100" cy="100" r="92" pathLength="1"/></svg>
+        <p><b id="clock" role="timer">25:00</b><span>Write the report</span></p>
+      </div>
+      <div class="choices" role="group" aria-label="Focus length"><button data-min="15">15 min</button><button data-min="25" aria-pressed="true">25 min</button><button data-min="45">45 min</button><button data-min="60">60 min</button></div>
+      <button class="button quiet" id="session">Start 25-minute focus</button>
+    </section>
+
+    <section data-scene="days">
+      <h2>Every finished day leaves a cairn</h2>
+      <p class="lead">At midnight the boulder is back in the valley. Each day you finished stays on the ridge as a small pile of stones, for 30 days.</p>
+      <div class="control">
+        <label for="days">Days finished this month</label><output id="days-text" for="days"></output>
+        <input id="days" type="range" min="0" max="30" value="12">
+      </div>
+      <p>If nothing is done by mid-afternoon, a little mist rolls in. Uphill never sends you red badges.</p>
+    </section>
+  </div>
+</div>
+
+<section class="wall wrap" id="wallpaper">
+  <h2>It lives on your wallpaper</h2>
+  <div class="shots">
+    <img class="mac" src="/assets/mac.webp" width="1080" height="720" loading="lazy" alt="Uphill on a Mac at night: the climb on the left, today's tasks on the right">
+    <img class="phone" src="/assets/phone-day.webp" width="720" height="1600" loading="lazy" alt="An Android home screen with the climb as wallpaper and the task widget above it">
+    <img class="phone" src="/assets/phone-night.webp" width="720" height="1600" loading="lazy" alt="The same wallpaper at night, with every task done and the climber sitting at the summit">
+  </div>
+  <dl>
+    <div><dt>Android</dt><dd>Live wallpaper and a home-screen widget. Tick or add a task in the widget and the boulder moves.</dd></div>
+    <div><dt>Mac</dt><dd>The climb sits behind your desktop icons on every display. On macOS 14 or later there is a widget too.</dd></div>
+    <div><dt>Windows</dt><dd>The full app, with the climb filling one side of the window and your tasks on the other.</dd></div>
+  </dl>
+</section>
+
+<section class="get" id="download">
+  <div class="peak">
+    <canvas id="summit" role="img" aria-label="The climber sitting on the boulder at the summit, next to a red flag"></canvas>
+    <div class="wrap"><h2>Download Uphill</h2><p class="lead">Free, with no account and no ads.</p></div>
+  </div>
+  <ul class="files wrap">
+    <li data-os="android"><div><h3>Android</h3><p>Android 8 or later</p></div><p>Allow installs from your browser when your phone asks.</p><a class="button" href="https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Android.apk">Download for Android</a></li>
+    <li data-os="mac"><div><h3>Mac, Apple silicon</h3><p>M1 or later</p></div><p>Drag Uphill to Applications. If macOS blocks it, open System Settings, then Privacy &amp; Security, and click Open Anyway.</p><a class="button" href="https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Mac-Apple-Silicon.dmg">Download for Apple silicon</a></li>
+    <li><div><h3>Mac, Intel</h3><p>Macs from before the M1</p></div><p>Install it the same way as on Apple silicon.</p><a class="button" href="https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Mac-Intel.dmg">Download for Intel Mac</a></li>
+    <li data-os="windows"><div><h3>Windows</h3><p>Windows 10 or 11, 64-bit</p></div><p>If SmartScreen warns you, click More info, then Run anyway.</p><a class="button" href="https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Windows.exe">Download for Windows</a></li>
+  </ul>
+</section>
+
+<section class="faq wrap" id="questions">
+  <h2>Questions</h2>
+  <div>
+    <details open><summary>Why does my computer or phone warn me?</summary><p>Windows and Apple show a warning for apps that aren't signed with a paid developer certificate, and Uphill isn't yet. Android asks about any app from outside the Play Store. The <a href="https://github.com/Ahmed-Farook/uphill">code is public</a>, so anyone can check what it does.</p></details>
+    <details><summary>Where are my tasks kept?</summary><p>On your device. Uphill has no server, so nobody else can see them through it. The <a href="/privacy/">privacy page</a> has the details.</p></details>
+    <details><summary>How many tasks can I add in a day?</summary><p>Five to begin with, because a short list is easier to finish. You can choose any number in Settings.</p></details>
+    <details><summary>What do Light, Medium and Heavy mean?</summary><p>How far a task moves the boulder. A heavy task counts three times as much as a light one.</p></details>
+    <details><summary>How do I get new versions?</summary><p>Uphill shows a banner when there is one. Press Update and it downloads and installs it for you. Android asks you to confirm.</p></details>
+  </div>
+</section>
+</main>
+
+<footer class="wrap"><a class="brand" href="/"><img src="/assets/icon.png" width="36" height="36" alt="" loading="lazy">Uphill</a><nav aria-label="Footer"><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="https://github.com/Ahmed-Farook/uphill">GitHub</a><a href="https://github.com/Ahmed-Farook/uphill/issues">Report a problem</a></nav></footer>
+</body>
+</html>

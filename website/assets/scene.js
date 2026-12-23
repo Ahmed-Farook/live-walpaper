@@ -1,0 +1,196 @@
+// The climb, drawn as the app draws it (shared/src/com/uphill/app/scene/SceneRenderer.kt).
+const TAU = Math.PI * 2, { sin, cos, min, max, abs, hypot, atan2 } = Math;
+const hex = n => [n >> 16 & 255, n >> 8 & 255, n & 255];
+export const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+export const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const WHITE = hex(0xffffff), BLACK = [0, 0, 0];
+const light = (stops, slope, figure, night) => ({ stops: stops.map(hex), slope: hex(slope), figure: hex(figure), night });
+const LAMP = light([0xFFF4D8, 0xFFC86A, 0xEC8A2C, 0x7A360D, 0x140803], 0x1E0E05, 0x0E0603, 0);
+const NIGHT = light([0xDDE5F2, 0x91A6CE, 0x3F5080, 0x161D36, 0x05070E], 0x0B0E19, 0x05060C, 1);
+const DAWN = light([0xFFF0E4, 0xFFC0A2, 0xD9788A, 0x4E2F55, 0x0E0814], 0x180C16, 0x0C060C, .2);
+const DAY = light([0xFFFDF0, 0xFFE6A0, 0xF3B45A, 0x98581F, 0x2A1408], 0x21110A, 0x0F0704, 0);
+const DUSK = light([0xFFE7BE, 0xFFA157, 0xD55027, 0x661C10, 0x110504], 0x1B0805, 0x0D0302, .1);
+const HOURS = [0, 4.5, 6.5, 9, 16, 18.5, 20.5, 24], KEYS = [NIGHT, NIGHT, DAWN, DAY, DAY, DUSK, NIGHT, NIGHT];
+const GLOW = [0, .16, .42, .72, 1];
+const PAPER = [0x3A1E0F, 0x59361E, 0x7E5F47, 0xA29181, 0xC3B9AE, 0xDCD5CB].map(hex), NIGHT_PAPER = hex(0x1A2036);
+const between = (a, b, t) => ({ stops: a.stops.map((s, i) => mix(s, b.stops[i], t)), slope: mix(a.slope, b.slope, t),
+  figure: mix(a.figure, b.figure, t), night: a.night + (b.night - a.night) * t });
+/** The light at an hour of the day; null is the warm lamp. */
+export const lightAt = hour => {
+  if (hour == null) return LAMP;
+  const h = (hour % 24 + 24) % 24;
+  let i = 0; while (i < HOURS.length - 2 && h >= HOURS[i + 1]) i++;
+  return between(KEYS[i], KEYS[i + 1], (h - HOURS[i]) / (HOURS[i + 1] - HOURS[i]));
+};
+const luminance = c => { const f = v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const rnd = random(7), STARS = Array.from({ length: 70 }, () => [rnd(), rnd() * .55, rnd()]);
+
+function geometry(w, h) {
+  const r = min(w, h) * .075, tall = h > 1.4 * w, footY = (tall ? .62 : .92) * h, rise = tall ? min(.4 * h, .62 * w) : .6 * h;
+  const summitY = footY - rise, P = [[-.05 * w, footY], [.25 * w, footY - rise * .05], [.55 * w, summitY + rise * .15], [.82 * w, summitY]];
+  const N = 240, xs = [], ys = [], cum = [0];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, m = 1 - t, k = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t];
+    xs[i] = k.reduce((s, v, j) => s + v * P[j][0], 0); ys[i] = k.reduce((s, v, j) => s + v * P[j][1], 0);
+    if (i) cum[i] = cum[i - 1] + hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
+  }
+  const find = (list, v) => { let lo = 0, hi = N; while (hi - lo > 1) { const m = lo + hi >> 1; list[m] < v ? lo = m : hi = m; } return lo; };
+  const curveY = x => {
+    if (x <= xs[0]) return ys[0];
+    if (x >= P[3][0]) { const t = min(1, (x - P[3][0]) / (w * .4)); return summitY + rise * .12 * t * t; }
+    const i = find(xs, x); return ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i]);
+  };
+  const at = s => { s = max(0, min(cum[N], s)); const i = find(cum, s); return [i, (s - cum[i]) / (cum[i + 1] - cum[i])]; };
+  return {
+    w, h, r, rise, summitY, summitX: P[3][0], glow: max(w, rise * 2.4) * .95, length: cum[N], start: cum[xs.findIndex(x => x >= .3 * w)],
+    ridge: x => { const t = x / w; return curveY(x) + r * .035 * (.5 * sin(t * 37 + 1) + .3 * sin(t * 71 + 2) + .2 * sin(t * 133 + 3) + 1); },
+    layer: (x, i) => {
+      const t = x / w, k = i + 1, y = curveY(x);
+      const n = .5 * sin(t * (5 + k) + k * 1.7) + .3 * sin(t * (13 + 2 * k) + k * 2.9) + .35 * abs(sin(t * (27 + 3 * k) + k * .7));
+      return y + (h - y) * .14 * k + rise * (.05 + .035 * k) - rise * (.05 + .008 * k) * n;
+    },
+    point: s => { const [i, f] = at(s); return [xs[i] + (xs[i + 1] - xs[i]) * f, ys[i] + (ys[i + 1] - ys[i]) * f]; },
+    normal: s => { const [i] = at(s), a = atan2(ys[i + 1] - ys[i], xs[i + 1] - xs[i]); return [sin(a), -cos(a)]; },
+  };
+}
+
+function draw(c, g, L, f) {
+  const { w, h, r } = g, s = g.start + (g.length - g.start) * f.progress, p = g.point(s), n = g.normal(s);
+  const C = [p[0] + n[0] * r, p[1] + n[1] * r], glow = [C[0] + r * .7, C[1] + r * 1.3], summit = f.progress >= .999;
+  const line = (a, b, width) => { c.lineWidth = width; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); };
+  const dot = (x, y, q) => { c.beginPath(); c.arc(x, y, q, 0, TAU); c.fill(); };
+  const poly = (...q) => { c.beginPath(); q.forEach((v, i) => i ? c.lineTo(...v) : c.moveTo(...v)); c.closePath(); c.fill(); };
+  const trace = (fn, step, close) => { const q = new Path2D(); for (let x = -.05 * w, i = 0; x <= w * 1.06; x += w / step) i++ ? q.lineTo(x, fn(x)) : q.moveTo(x, fn(x)); if (close) { q.lineTo(w * 1.06, h * 1.1); q.lineTo(-.05 * w, h * 1.1); q.closePath(); } return q; };
+  c.lineCap = c.lineJoin = 'round';
+
+  const sky = c.createRadialGradient(...glow, 0, ...glow, g.glow);
+  L.stops.forEach((v, i) => sky.addColorStop(GLOW[i], css(v)));
+  c.fillStyle = sky; c.fillRect(0, 0, w, h);
+
+  if (L.night > .02) {
+    const mr = min(w, h) * .042, mx = w * .2, my = max(g.summitY - g.rise * .55, h * .13 + mr);
+    for (const [x, y, b] of STARS) if ((f.moon || x > .5) && y * h < g.summitY && hypot(x * w - mx, y * h - my) > mr * 1.4) {
+      c.fillStyle = `rgba(244,238,223,${L.night * (.35 + .5 * b)})`; dot(x * w, y * h, (1 + b * 1.5) * min(w, 1100) / 1080 * 1.3);
+    }
+    c.beginPath();
+    for (let i = 0; f.moon && i < 64; i++) {
+      const a = Math.PI * i / 32, along = cos(a) * mr, out = abs(sin(a)) * mr * (i <= 32 ? 1 : .5);
+      c.lineTo(mx + sin(-.5) * along - cos(-.5) * out, my - cos(-.5) * along - sin(-.5) * out);
+    }
+    c.fillStyle = `rgba(241,238,220,${L.night})`; c.fill();
+  }
+
+  c.fillStyle = css(L.slope); c.fill(trace(g.ridge, 140, true));
+  c.strokeStyle = css(L.stops[2], .55); c.lineWidth = w / 360; c.stroke(trace(g.ridge, 140));
+
+  // The flag, dark or cream, whichever stands out against the sky behind it.
+  const fx = g.summitX + r * 1.3, fy = g.ridge(fx), top = fy - r * 1.4, d = min(.9999, hypot(fx - glow[0], fy - r * .84 - glow[1]) / g.glow);
+  const j = GLOW.findIndex(v => d < v) - 1, behind = mix(L.stops[j], L.stops[j + 1], (d - GLOW[j]) / (GLOW[j + 1] - GLOW[j]));
+  const flag = luminance(behind) > .17 ? css(L.figure) : '#FFF2D6';
+  c.strokeStyle = flag; line([fx, fy], [fx, top], r * .07);
+  c.fillStyle = summit ? '#B0121B' : flag; poly([fx, top], [fx + r * .6, top + r * .18], [fx, top + r * .36]);
+
+  for (let i = 0; f.dust > .01 && i < 7; i++) {
+    const q = g.point(max(0, s - r * (.2 + i * .28))), sp = 1 - f.dust;
+    c.fillStyle = css(mix(L.stops[1], hex(0xF3E6D3), .5), .5 * f.dust);
+    dot(q[0] - r * .2 * sp * i / 7, q[1] - r * (.15 + .5 * sp) * (1 + i % 3) / 2, r * (.18 + .35 * sp) * (.6 + i % 4 * .2));
+  }
+
+  // Boulder
+  const roll = s / r, cr = cos(roll), sr = sin(roll), body = mix(L.slope, L.stops[2], .2);
+  const v = Array.from({ length: 13 }, (_, k) => { const a = k * TAU / 13 + roll, q = r * (1 + .07 * sin(k * 2.3) + .05 * cos(k * 5.1)); return [C[0] + cos(a) * q, C[1] + sin(a) * q]; });
+  c.fillStyle = css(mix(L.stops[1], body, .35)); poly(...v);
+  c.fillStyle = css(body); poly(...v.map(q => [q[0] + r * .06, q[1] + r * .07]));
+  const inner = (x, y) => [C[0] + (x * cr - y * sr) * r, C[1] + (x * sr + y * cr) * r], a = inner(-.3, -.2), b = inner(.25, -.05), e = inner(-.05, .35);
+  c.fillStyle = css(L.stops[2], .14); poly(a, v[9], v[11], b);
+  c.fillStyle = css(L.stops[2], .08); poly(b, v[1], e);
+  c.strokeStyle = css(L.stops[1], .3); c.lineWidth = r * .03; c.beginPath();
+  for (const q of [[v[8], a, b, v[0]], [a, e, v[4]], [b, v[12]], [e, v[6]]]) q.forEach((z, i) => i ? c.lineTo(...z) : c.moveTo(...z));
+  c.stroke();
+
+  // Climber
+  c.strokeStyle = c.fillStyle = css(L.figure);
+  if (summit) {
+    const u = r * 1.05, x = C[0] + r * .05, y = C[1] - r * .9, S = [x - .12 * u, y - .92 * u];
+    line([x, y], [x + .55 * u, y - .12 * u], .26 * u); line([x + .55 * u, y - .12 * u], [x + .72 * u, y + .6 * u], .18 * u);
+    line([x, y], [x + .5 * u, y + .02 * u], .26 * u); line([x + .5 * u, y + .02 * u], [x + .55 * u, y + .68 * u], .18 * u);
+    line([x, y], S, .34 * u); line(S, [x - .42 * u, y + .05 * u], .13 * u); line(S, [S[0] + .05 * u, S[1] - .3 * u], .13 * u);
+    dot(S[0] + .06 * u, S[1] - .32 * u, .21 * u);
+  } else {
+    const u = r * 1.12, push = f.pushing, up = push ? .1 : .35;
+    let lean = (push ? 50 : 32) * Math.PI / 180, back;
+    const pose = q => { const m = g.point(q), H = [m[0] + .08 * u, m[1] - u], S = [H[0] + sin(lean) * u, H[1] - cos(lean) * u]; return [H, S, [S[0] + .85 * u * cos(up), S[1] - .85 * u * sin(up) + (push ? 0 : .25 * u)]]; };
+    // Step back until the hands rest on the stone; where the hill is steep, stand up straighter to reach it.
+    for (;; lean -= .06) {
+      let gap;
+      for (back = r * .3; back < r * 5; back += r * .03) { const H = pose(max(0, s - back))[2]; gap = hypot(H[0] - C[0], H[1] - C[1]) - r * .97; if (gap >= 0 && H[0] < C[0]) break; }
+      if (gap < r * .06 || lean < .2) break;
+    }
+    const F = max(0, s - back), [H, S, A] = pose(F), swing = push ? sin(f.phase) * .22 * u : 0;
+    const bf = g.point(max(0, F - .7 * u + swing)), ff = g.point(F + .25 * u - swing);
+    const bk = [(H[0] + bf[0]) / 2 + .04 * u, (H[1] + bf[1]) / 2 + .03 * u], fk = [(H[0] + ff[0]) / 2 + .34 * u, (H[1] + ff[1]) / 2 - .12 * u];
+    line(H, bk, .26 * u); line(bk, bf, .18 * u); line(H, fk, .27 * u); line(fk, ff, .19 * u); line(bf, [bf[0] + .16 * u, bf[1] - .02 * u], .12 * u);
+    line(H, S, .34 * u); dot(H[0] + (S[0] - H[0]) * .72, H[1] + (S[1] - H[1]) * .72, .22 * u);
+    line(S, A, .14 * u); line([S[0] - .04 * u, S[1] + .06 * u], [A[0] - .02 * u, A[1] + .12 * u], .13 * u);
+    const Q = [S[0] + sin(lean + .25) * .34 * u, S[1] - cos(lean + .25) * .34 * u]; line(S, Q, .13 * u); dot(...Q, .21 * u);
+  }
+
+  // Stacked paper, back to front
+  PAPER.forEach((base, i) => {
+    const y = x => g.layer(x, i), sheet = trace(y, 120, true), col = mix(mix(base, L.stops[2], .12), NIGHT_PAPER, L.night * .6);
+    c.save(); c.translate(w * .004, w * .012); c.fillStyle = 'rgba(0,0,0,.35)'; c.fill(sheet); c.restore();
+    c.fillStyle = css(col); c.fill(sheet);
+    c.save(); c.clip(sheet); c.lineWidth = max(.7, w / 720); c.strokeStyle = i < 2 ? css(mix(col, WHITE, .5), .45) : css(mix(col, BLACK, .35), .5);
+    for (let k = 1; k < 5; k++) c.stroke(trace(x => y(x) + g.rise * (.032 * k + sin(x / w * (19 + k * 7) + i * 1.9 + k) * .008 * k), 120));
+    c.restore();
+    c.strokeStyle = css(mix(col, L.stops[1], .5), .7); c.lineWidth = w / 500; c.stroke(trace(y, 120));
+    if (i === 1) {
+      c.fillStyle = css(mix(col, WHITE, .55)); const q = min(w, h * 1.2) * .009;
+      const oval = (x, top, bottom, half) => { c.beginPath(); c.ellipse(x, (top + bottom) / 2, half, (bottom - top) / 2, 0, 0, TAU); c.fill(); };
+      for (let k = 0; k < f.cairns; k++) {
+        const x = w * (.05 + k * .03), t = y(x);
+        oval(x, t - q * 1.1, t + q * .2, q * 1.2); oval(x, t - q * 2, t - q * .9, q * .85); oval(x, t - q * 2.7, t - q * 1.85, q * .5);
+      }
+    }
+  });
+  const edge = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, hypot(w, h) * .62);
+  edge.addColorStop(.6, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(0,0,0,.6)');
+  c.fillStyle = edge; c.fillRect(0, 0, w, h);
+}
+
+/** Keeps a canvas at its target: set({ progress, hour, cairns, focusing }). It only draws while something moves. */
+export function climb(canvas, first, onLight) {
+  const c = canvas.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)');
+  let to = { progress: 0, hour: null, cairns: 0, focusing: false, moon: true, ...first }, L = lightAt(to.hour), from = L, goal = L, fade = 1;
+  let progress = first.from ?? to.progress, phase = 0, dust = 0, last = 0, frame = 0, g, seen = true;
+  const wake = () => { if (!frame && seen) { last = 0; frame = requestAnimationFrame(tick); } };
+  const paint = pushing => { if (g) draw(c, g, L, { progress, phase, dust, pushing, cairns: to.cairns, moon: to.moon }); };
+  function tick(now) {
+    frame = 0;
+    const dt = last ? min(.05, (now - last) / 1000) : 0; last = now;
+    if (still.matches) { progress = to.progress; fade = 1; dust = 0; }
+    const diff = to.progress - progress, moving = abs(diff) > .0015;
+    if (moving) { const v = max(abs(diff) * 2.2, .06) * dt; progress += diff > 0 ? min(v, diff) : max(-v, diff); } else progress = to.progress;
+    if (fade < 1) fade = min(1, fade + dt * 1.6);
+    L = fade < 1 ? between(from, goal, fade * fade * (3 - 2 * fade)) : goal; onLight?.(L);
+    const pushing = moving && diff > 0 || to.focusing && !still.matches;
+    if (pushing) phase += dt * (moving ? 7 : 2.6);
+    dust = max(0, dust - dt * .6);
+    paint(pushing);
+    if (moving || dust || fade < 1 || pushing) frame = requestAnimationFrame(tick);
+  }
+  new ResizeObserver(() => {
+    const w = canvas.clientWidth, h = canvas.clientHeight, k = min(2, devicePixelRatio || 1);
+    if (!w || !h) return;
+    canvas.width = w * k; canvas.height = h * k; c.setTransform(k, 0, 0, k, 0, 0); g = geometry(w, h); paint(false); wake();
+  }).observe(canvas);
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; wake(); }).observe(canvas);
+  return {
+    set(next, quick) {
+      if (next.progress - to.progress >= .18 && !still.matches) dust = 1;
+      if ('hour' in next && next.hour !== to.hour) { from = L; goal = lightAt(next.hour); fade = quick ? 1 : 0; }
+      to = { ...to, ...next }; wake();
+    },
+  };
+}
