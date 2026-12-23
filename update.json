@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.10.0",
-  "body": "Tasks can now repeat on the days you choose, and you can plan tomorrow today.",
+  "tag_name": "v1.11.0",
+  "body": "Uphill can now remind you of a task, and a new Climbs tab shows the days you finished.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:191772d735763440ccde7a6ead73b40d322a34a7326e193f336d8759c0abd03e"
+      "digest": "sha256:cf72c36119dfe62ef7a946b72dfe0cafd312a328a20e04e7f243fb77713ec61c"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:ca1d854e2be8a31dcdb33afd8cdc211139e7bff7fa17004ffb0dd186bd0ac223"
+      "digest": "sha256:2c91d65073f37ecd9efb8555a5c3350e9c2b4311919f5299b3b0aa57ccee6bc8"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:08c01e2b2e44ecced42e6c8cbc998631c0b55b8a4ddb4fd721dfd9cf09e8fea0"
+      "digest": "sha256:828887c7d017f77fee1d10fb211ad42b71521389af67990e52789727326ec751"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:2514268c6ce4735ebf5d225d72a60b267b17866c4998a277827e9e9c2d92e1c4"
+      "digest": "sha256:67968e6fa6c4f9298e2880bce54165fac74bc064f2aa803c9c2dd667a158e3cd"
     }
   ]
 }
