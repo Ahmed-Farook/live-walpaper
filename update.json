@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.7.0",
-  "body": "Updates now install inside the app, and there's a widget for your Mac desktop.",
+  "tag_name": "v1.8.0",
+  "body": "Unfinished tasks come first, and you can add tasks from the widget and pick its colors.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:45effd80806115a6d42395ac49dd0f7bc8c89b56b7f4cba3cde3bb80bc42645b"
+      "digest": "sha256:411438bbc6b212f635665166108f80fc869e1878dd79d2c39255830e5a682b89"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:1183b7351b16fd6dd17a1defd67cee58e234f94965eb0d4d4f1e7fe7942b1f14"
+      "digest": "sha256:f5e2594b9e08cf85ebbc4c5c1ed5f6a835f8dd3dfd22adfcd4375da1654e1e07"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:c96354971aa35a4ac8834e421911df399555a21a6b467d20e39d4a9d0e169844"
+      "digest": "sha256:c141db945d676de0ec3b62c486dadafbc828c21f6c681c300995b0c063755f4d"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:ef91ea5109062ffe5a7372f3abb5a1d830ede20c23c9ade0858b93cdadcd424c"
+      "digest": "sha256:b44185af1bd6c1ad8b97c58b37d1d1a24afc168d41b9cd8283c8f1f85a4fceef"
     }
   ]
 }
