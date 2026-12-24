@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.11.0",
-  "body": "Uphill can now remind you of a task, and a new Climbs tab shows the days you finished.",
+  "tag_name": "v1.12.0",
+  "body": "Drag tasks into order, rename them, pick a new scene, and let Claude help plan your day.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:cf72c36119dfe62ef7a946b72dfe0cafd312a328a20e04e7f243fb77713ec61c"
+      "digest": "sha256:d2b126846225f29bec0555b67b78cd332f04e6dc58d48cd833c3cccda39809a7"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:2c91d65073f37ecd9efb8555a5c3350e9c2b4311919f5299b3b0aa57ccee6bc8"
+      "digest": "sha256:bf275dc348db3e233ab4a3ca87bf60388b0f9abc097996271b3f28457e58437f"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:828887c7d017f77fee1d10fb211ad42b71521389af67990e52789727326ec751"
+      "digest": "sha256:a4f6058bdc1ae2951862424867722c153ec09e372c2d6994ed49cf53528b4076"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:67968e6fa6c4f9298e2880bce54165fac74bc064f2aa803c9c2dd667a158e3cd"
+      "digest": "sha256:081bc49c5cc46c77cbde6ab06c2c0a022928c8db8f3f62553b6dd2700dcd7339"
     }
   ]
 }
