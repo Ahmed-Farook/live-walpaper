@@ -26,6 +26,7 @@ import com.uphill.app.data.Reminder
 import com.uphill.app.data.Reminders
 import com.uphill.app.data.TaskStore
 import com.uphill.app.ui.MainActivity
+import com.uphill.app.widget.WidgetLight
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -80,6 +81,7 @@ class ReminderReceiver : BroadcastReceiver() {
             Notifier.showDue(context)
         }
         Notifier.refresh(context)
+        WidgetLight.follow(context)
     }
 }
 

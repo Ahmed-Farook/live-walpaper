@@ -70,6 +70,10 @@
         </receiver>
 
         <receiver
+            android:name=".widget.WidgetLightReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".platform.UpdateReceiver"
             android:exported="false" />
 

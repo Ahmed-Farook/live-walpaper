@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toAwtImage
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.uphill.app.data.AppState
 import com.uphill.app.data.LightMode
+import com.uphill.app.data.QUARTERS
 import com.uphill.app.data.Settings
 import com.uphill.app.data.Task
 import com.uphill.app.data.TaskStore
@@ -29,7 +32,9 @@ import com.uphill.app.data.widgetPalette
 import com.uphill.app.ui.Hsv
 import com.uphill.app.ui.P
 import com.uphill.app.ui.UphillTheme
+import com.uphill.app.ui.WidgetColors
 import com.uphill.app.ui.WidgetLook
+import com.uphill.app.ui.WidgetOverScene
 import java.io.File
 import java.nio.file.Files
 import java.time.LocalDate
@@ -51,14 +56,35 @@ class WidgetLookTest {
 
     @Test fun autoFollowsTheScene() {
         val clock = Settings(light = LightMode.CLOCK)
-        assertEquals(listOf(WidgetTheme.NIGHT, WidgetTheme.DAWN, WidgetTheme.DAY, WidgetTheme.DUSK, WidgetTheme.NIGHT).map { it.palette }, listOf(3, 6, 12, 18, 22).map(clock::widgetPalette))
-        assertEquals(WidgetTheme.LAMP, Settings(light = LightMode.LAMP).widgetPalette(12))
+        assertEquals(listOf(WidgetTheme.NIGHT, WidgetTheme.DAWN, WidgetTheme.DAY, WidgetTheme.DUSK, WidgetTheme.NIGHT).map { it.palette }, listOf(3, 7, 12, 18, 22).map { clock.widgetPalette(it * 4) })
+        assertEquals(WidgetTheme.LAMP, Settings(light = LightMode.LAMP).widgetPalette(48))
+        (0 until QUARTERS).forEach { q ->
+            val p = clock.widgetPalette(q)
+            assertTrue("text at ${q / 4f}", contrast(p.background, p.text) >= 7f)
+            assertTrue("circles at ${q / 4f}", contrast(p.background, p.circle) >= 4.5f)
+        }
+        // Just after 8 in the evening the scene is mostly night already, and so must the widget be.
+        val evening = clock.widgetPalette(80).background
+        assertTrue("%06X".format(evening), (evening and 0xFF) > (evening shr 16))
+    }
+
+    /** Every quarter of an hour in the evening and morning over the scene behind it, to look at. */
+    @Test fun eveningAndMorning() {
+        var hour by mutableStateOf(0f)
+        TaskStore.init(Files.createTempDirectory("uphill").toFile())
+        val clock = Settings(light = LightMode.CLOCK)
+        rule.setContent { UphillTheme(ThemeMode.LIGHT, desktop = true) { WidgetOverScene(AppState(settings = clock), hour, WidgetColors(clock.widgetPalette((hour * 4).toInt()), 100)) } }
+        val shots = listOf(5f, 6f, 7.5f, 8f, 17f, 17.5f, 18.5f, 19f, 19.5f, 20.15f, 20.75f, 22f).map { hour = it; rule.waitForIdle(); rule.onRoot().captureToImage().toAwtImage() }
+        val w = shots[0].width; val h = shots[0].height
+        val sheet = java.awt.image.BufferedImage(w * 4, h * 3, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        shots.forEachIndexed { i, s -> sheet.graphics.drawImage(s, i % 4 * w, i / 4 * h, null) }
+        ImageIO.write(sheet, "png", File("build/widget-day.png"))
     }
 
     /** A colour picked in 1.7 or before stays, with text that suits it; nobody else notices anything. */
     @Test fun olderColorsAreKept() {
         fun read(settings: String) = File.createTempFile("uphill", null).run { writeText("""{"settings":{$settings}}"""); TaskStore.decode(this)!!.settings }
-        assertEquals(WidgetPalette(0xF3E6D3, 0x17100B, 0x9A5200), read(""""widgetColor":${0xF3E6D3}""").widgetPalette(12))
+        assertEquals(WidgetPalette(0xF3E6D3, 0x17100B, 0x9A5200), read(""""widgetColor":${0xF3E6D3}""").widgetPalette(48))
         assertEquals(WidgetTheme.AUTO, read(""""widgetColor":${0x140C07}""").widgetTheme)
         assertEquals(WidgetTheme.AUTO, read("").widgetTheme)
     }

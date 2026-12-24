@@ -11,6 +11,7 @@ import com.uphill.app.platform.init
 import com.uphill.app.scene.SceneAnimator
 import com.uphill.app.scene.SceneModel
 import com.uphill.app.scene.SceneRenderer
+import com.uphill.app.widget.WidgetLight
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -119,6 +120,7 @@ class UphillWallpaperService : WallpaperService() {
                 else -> {
                     lastFrameAt = 0L
                     Sync.returned()
+                    WidgetLight.follow(this@UphillWallpaperService) // so that both change together
                     schedule(60_000) // the sky and the midnight reset follow the clock
                 }
             }

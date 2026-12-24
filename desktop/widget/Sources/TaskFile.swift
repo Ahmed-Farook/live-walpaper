@@ -59,10 +59,11 @@ struct TaskFile {
     }
 
     private var settings: [String: Any] { json["settings"] as? [String: Any] ?? [:] }
-    /// Background, text and circles at an hour of the day. The app works them out for all 24.
-    func colors(at hour: Int) -> [Int] {
-        let hours = settings["widgetHours"] as? [[Int]] ?? []
-        return hours.indices.contains(hour) && hours[hour].count == 3 ? hours[hour] : [0x140C07, 0xF7EEE1, 0xF2A33A]
+    /// Background, text and circles at a minute of the day. The app works them out for every quarter of an
+    /// hour; older versions of it, for every hour.
+    func colors(at minute: Int) -> [Int] {
+        let parts = settings["widgetHours"] as? [[Int]] ?? [], i = minute * parts.count / 1440
+        return parts.indices.contains(i) && parts[i].count == 3 ? parts[i] : [0x140C07, 0xF7EEE1, 0xF2A33A]
     }
 
     /// uphill://add and uphill://open, answered by the app.

@@ -41,8 +41,8 @@ import com.uphill.app.data.TaskStore
 import com.uphill.app.data.WidgetPalette
 import com.uphill.app.data.WidgetTheme
 import com.uphill.app.data.contrast
+import com.uphill.app.data.quarterNow
 import com.uphill.app.data.widgetPalette
-import java.time.LocalTime
 import kotlin.math.roundToInt
 
 internal fun solid(rgb: Int) = Color(0xFF000000L or rgb.toLong())
@@ -82,13 +82,11 @@ fun WidgetLook(state: AppState, seeThrough: Boolean = true) {
     var opacity by remember(settings.widgetOpacity) { mutableFloatStateOf(settings.widgetOpacity.toFloat()) }
     var part by remember { mutableStateOf(Part.BACKGROUND) }
     var wheel by remember { mutableStateOf(false) }
-    val palette = settings.widgetPalette(LocalTime.now().hour)
+    val palette = settings.widgetPalette(quarterNow())
     val theme = settings.widgetTheme
 
     val hour = if (theme == WidgetTheme.AUTO || theme == WidgetTheme.CUSTOM) null else theme.hour
-    SceneCard(state, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp).fillMaxWidth().height(180.dp), hour) {
-        Preview(WidgetColors(palette, if (seeThrough) opacity.roundToInt() else 100), Modifier.align(Alignment.Center).padding(horizontal = 28.dp))
-    }
+    WidgetOverScene(state, hour, WidgetColors(palette, if (seeThrough) opacity.roundToInt() else 100), Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
 
     Label("Theme")
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -158,6 +156,11 @@ fun WidgetLook(state: AppState, seeThrough: Boolean = true) {
         modifier = Modifier.padding(horizontal = 16.dp).semantics { contentDescription = "Widget opacity" },
     )
 }
+
+/** The widget as it looks over the wallpaper at [hour], or now. */
+@Composable
+internal fun WidgetOverScene(state: AppState, hour: Float?, colors: WidgetColors, modifier: Modifier = Modifier) =
+    SceneCard(state, modifier.fillMaxWidth().height(180.dp), hour) { Preview(colors, Modifier.align(Alignment.Center).padding(horizontal = 28.dp)) }
 
 @Composable
 private fun Label(text: String) =

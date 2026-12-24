@@ -38,8 +38,10 @@ struct Entry: TimelineEntry {
     init(date: Date, file: TaskFile) {
         self.date = date
         tasks = file.list(on: date)
-        colors = file.colors(at: Calendar.current.component(.hour, from: date))
+        colors = file.colors(at: Self.minute(date))
     }
+
+    static func minute(_ date: Date) -> Int { Calendar.current.component(.hour, from: date) * 60 + Calendar.current.component(.minute, from: date) }
 
     init(sample: [TaskFile.Task]) {
         date = .now
@@ -65,8 +67,8 @@ struct Provider: TimelineProvider {
         let file = TaskFile.load()
         let midnight = Calendar.current.nextDate(after: .now, matching: DateComponents(hour: 0, minute: 0, second: 0), matchingPolicy: .nextTime)!
         var entries = [Entry(date: .now, file: file)]
-        for hour in (Calendar.current.component(.hour, from: .now) + 1)..<25 where hour < 24 && file.colors(at: hour) != file.colors(at: hour - 1) {
-            if let at = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: .now) { entries.append(Entry(date: at, file: file)) }
+        for minute in stride(from: (Entry.minute(.now) / 15 + 1) * 15, to: 1440, by: 15) where file.colors(at: minute) != file.colors(at: minute - 15) {
+            if let at = Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: .now) { entries.append(Entry(date: at, file: file)) }
         }
         entries.append(Entry(date: midnight, file: file))
         completion(Timeline(entries: entries, policy: .after(midnight.addingTimeInterval(60))))

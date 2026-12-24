@@ -1,8 +1,10 @@
 package com.uphill.app.data
 
+import java.time.LocalTime
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** The widget's three colours, as RRGGBB. Everything else in it is mixed from these. */
 data class WidgetPalette(val background: Int, val text: Int, val circle: Int)
@@ -37,19 +39,37 @@ enum class WidgetTheme(val label: String, val hour: Float) {
         /** The mountain's. */
         val LAMP = WidgetPalette(0x140C07, 0xF7EEE1, 0xF2A33A)
 
-        /** The time of day the scene shows at [hour]. */
-        fun at(hour: Int): WidgetTheme = when (hour) {
-            in 5..7 -> DAWN
-            in 8..16 -> DAY
-            in 17..19 -> DUSK
-            else -> NIGHT
+        /**
+         * The colours for the light the scene has at [hour], fading over the same hours as SceneRenderer's. Only into
+         * and out of the day is there a step, half way: from dark to light, text would be lost in between.
+         */
+        fun at(hour: Float): WidgetPalette = when {
+            hour < 4.5f -> NIGHT.palette
+            hour < 6.5f -> mix(NIGHT.palette, DAWN.palette, (hour - 4.5f) / 2f)
+            hour < 7.75f -> DAWN.palette
+            hour < 17.25f -> DAY.palette
+            hour < 18.5f -> DUSK.palette
+            hour < 20.5f -> mix(DUSK.palette, NIGHT.palette, (hour - 18.5f) / 2f)
+            else -> NIGHT.palette
+        }
+
+        private fun mix(a: WidgetPalette, b: WidgetPalette, t: Float): WidgetPalette {
+            fun mix(x: Int, y: Int) = listOf(16, 8, 0).sumOf { s ->
+                val from = (x shr s) and 0xFF
+                (from + (((y shr s) and 0xFF) - from) * t).roundToInt() shl s
+            }
+            return WidgetPalette(mix(a.background, b.background), mix(a.text, b.text), mix(a.circle, b.circle))
         }
     }
 }
 
-/** What the widget wears at [hour] of the day. */
-fun Settings.widgetPalette(hour: Int): WidgetPalette = when (widgetTheme) {
-    WidgetTheme.AUTO -> if (light == LightMode.LAMP) WidgetTheme.lamp(scene) else WidgetTheme.at(hour).palette
+/** The widget changes colour at most this often: a day has 96 quarters of an hour. */
+const val QUARTERS = 96
+fun quarterNow(): Int = LocalTime.now().toSecondOfDay() / 900
+
+/** What the widget wears in one [quarter] of an hour of the day. */
+fun Settings.widgetPalette(quarter: Int): WidgetPalette = when (widgetTheme) {
+    WidgetTheme.AUTO -> if (light == LightMode.LAMP) WidgetTheme.lamp(scene) else WidgetTheme.at((quarter + 0.5f) / 4f)
     WidgetTheme.CUSTOM -> widgetCustom
     else -> widgetTheme.palette
 }

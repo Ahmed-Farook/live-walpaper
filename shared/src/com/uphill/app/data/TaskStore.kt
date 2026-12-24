@@ -433,7 +433,7 @@ object TaskStore {
             put("widgetText", s.settings.widgetCustom.text)
             put("widgetCircle", s.settings.widgetCustom.circle)
             // For the Mac widget, which reads this file: its background, text and circles at every hour.
-            put("widgetHours", JSONArray((0..23).map { hour -> s.settings.widgetPalette(hour).run { JSONArray(listOf(background, text, circle)) } }))
+            put("widgetHours", JSONArray((0 until QUARTERS).map { quarter -> s.settings.widgetPalette(quarter).run { JSONArray(listOf(background, text, circle)) } }))
             put("widgetOpacity", s.settings.widgetOpacity)
             put("dismissedUpdate", s.settings.dismissedUpdate)
             put("eveningNudge", s.settings.eveningNudge)

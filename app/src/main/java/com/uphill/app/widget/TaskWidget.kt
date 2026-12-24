@@ -37,7 +37,6 @@ import androidx.glance.layout.size
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import java.time.LocalTime
 import kotlin.math.roundToInt
 import com.uphill.app.R
 import com.uphill.app.data.Sync
@@ -56,6 +55,7 @@ class TaskWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         TaskStore.init(context)
         TaskStore.settle()
+        WidgetLight.follow(context)
         Sync.returned()
         provideContent { Content() }
     }
@@ -63,9 +63,10 @@ class TaskWidget : GlanceAppWidget() {
     @Composable
     private fun Content() {
         val state by TaskStore.state.collectAsState()
+        val quarter by WidgetLight.quarter.collectAsState()
         val tasks = state.listOn(TaskStore.today())
         val target = SceneModel.target(state)
-        val colors = WidgetColors(state.settings.widgetPalette(LocalTime.now().hour), state.settings.widgetOpacity)
+        val colors = WidgetColors(state.settings.widgetPalette(quarter), state.settings.widgetOpacity)
         Column(
             GlanceModifier.fillMaxSize().background(fixed(colors.background)).cornerRadius(20.dp).padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
         ) {
@@ -133,4 +134,9 @@ class ToggleTask : ActionCallback {
 
 class TaskWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TaskWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        WidgetLight.follow(context)
+    }
 }
