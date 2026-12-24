@@ -1,0 +1,67 @@
+# Read as if typed on Thursday 24 December 2026 at 10:00, with today's list open. Both the apps
+# (desktop/test/.../QuickAddTest.kt) and the web version (tools/web-test.mjs) must agree with it.
+# typed | name | day | reminder | repeats on ("-" for none). Only "typed" when nothing is asked for.
+Gym tomorrow 6pm | Gym | 2026-12-25 | 18:00 | -
+gym tomorrow at 6 | Gym | 2026-12-25 | 18:00 | -
+Tomorrow gym 6 PM | Gym | 2026-12-25 | 18:00 | -
+Gym 6pm tomorrow | Gym | 2026-12-25 | 18:00 | -
+Gym, tomorrow, 6:30 p.m. | Gym | 2026-12-25 | 18:30 | -
+Call the bank at 11 | Call the bank | 2026-12-24 | 11:00 | -
+Call the bank at 9 | Call the bank | 2026-12-24 | 21:00 | -
+Call the bank tomorrow at 9 | Call the bank | 2026-12-25 | 09:00 | -
+Call the bank 9am | Call the bank | 2026-12-25 | 09:00 | -
+Call the bank today 9am | Call the bank | 2026-12-24 | 09:00 | -
+Lunch at noon | Lunch | 2026-12-24 | 12:00 | -
+Lunch at 12 | Lunch | 2026-12-24 | 12:00 | -
+Standup 18:30 | Standup | 2026-12-24 | 18:30 | -
+Standup 07:30 tomorrow | Standup | 2026-12-25 | 07:30 | -
+6pm gym | Gym | 2026-12-24 | 18:00 | -
+Tea in 20 minutes | Tea | 2026-12-24 | 10:20 | -
+Tea in half an hour | Tea | 2026-12-24 | 10:30 | -
+Tea in an hour | Tea | 2026-12-24 | 11:00 | -
+Take pill in 15 hours | Take pill | 2026-12-25 | 01:00 | -
+Film tonight | Film | 2026-12-24 | 20:00 | -
+Film tonight 9pm | Film | 2026-12-24 | 21:00 | -
+Run tomorrow morning | Run | 2026-12-25 | 09:00 | -
+Run this evening | Run | 2026-12-24 | 18:00 | -
+Run saturday afternoon | Run | 2026-12-26 | 13:00 | -
+Water plants every Monday | Water plants | 2026-12-28 | - | 1
+Water plants every mon and thu | Water plants | 2026-12-24 | - | 9
+Water plants every Mon, Wed, and Fri 8am | Water plants | 2026-12-25 | 08:00 | 21
+Every tuesday bins out | Bins out | 2026-12-29 | - | 2
+Stretch every day | Stretch | 2026-12-24 | - | 127
+Stretch daily at 7am | Stretch | 2026-12-25 | 07:00 | 127
+Stretch every morning | Stretch | 2026-12-25 | 09:00 | 127
+Email weekdays 11am | Email | 2026-12-24 | 11:00 | 31
+Hike every weekend | Hike | 2026-12-26 | - | 96
+Dentist friday 10am | Dentist | 2026-12-25 | 10:00 | -
+Dentist on Thursday | Dentist | 2026-12-31 | - | -
+Dentist next friday | Dentist | 2027-01-01 | - | -
+Plan the trip next week | Plan the trip | 2026-12-28 | - | -
+Clean this weekend | Clean | 2026-12-26 | - | -
+Renew pass in 3 days | Renew pass | 2026-12-27 | - | -
+Renew pass in two weeks | Renew pass | 2027-01-07 | - | -
+Party 31 dec 8pm | Party | 2026-12-31 | 20:00 | -
+Taxes on March 3rd | Taxes | 2027-03-03 | - | -
+Birthday 24th of december | Birthday | 2026-12-24 | - | -
+Meet Sam on sat | Meet Sam | 2026-12-26 | - | -
+# Nothing asked for: these stay as they are.
+Buy milk
+Tomorrow
+6pm
+Every day
+Read chapter 6
+Buy 5 eggs
+Enjoy the sun
+Prepare for monday
+Finish the report by friday
+Gym every other monday
+Gym every 2 days
+Today and tomorrow
+Daily standup notes
+Morning walk
+Monday report
+Run at 25
+Meet at 6pm sharp
+Pay rent feb 30
+Watch The Day After Tomorrow

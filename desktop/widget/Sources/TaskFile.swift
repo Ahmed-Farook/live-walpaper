@@ -8,6 +8,8 @@ struct TaskFile {
         let title: String
         let weight: Int
         let done: Bool
+        /// How much of it is behind the climber, as in the app's Task.share.
+        var share: Double = 0
     }
 
     static let folder: URL = {
@@ -44,7 +46,9 @@ struct TaskFile {
         let place = { (t: [String: Any]) in t["rank"] as? Int ?? t["id"] as? Int ?? 0 }
         return raw.sorted { (place($0), $0["id"] as? Int ?? 0) < (place($1), $1["id"] as? Int ?? 0) }.compactMap {
             guard $0["date"] as? String == day, let id = $0["id"] as? Int, let title = $0["title"] as? String else { return nil }
-            return Task(id: id, title: title, weight: $0["weight"] as? Int ?? 2, done: $0["done"] as? Bool ?? false)
+            let done = $0["done"] as? Bool ?? false, steps = $0["steps"] as? [[String: Any]] ?? []
+            let share = done ? 1 : steps.isEmpty ? 0 : 0.9 * Double(steps.filter { $0["done"] as? Bool == true }.count) / Double(steps.count)
+            return Task(id: id, title: title, weight: $0["weight"] as? Int ?? 2, done: done, share: share)
         }
     }
 

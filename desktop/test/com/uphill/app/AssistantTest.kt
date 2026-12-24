@@ -71,6 +71,21 @@ class AssistantTest {
         assertEquals(0, ok("get_history").getInt("best_streak"))
     }
 
+    @Test fun notesAndSteps() {
+        val id = ok("add_task", "title" to "Slides", "note" to "Ask Sam", "steps" to JSONArray(listOf("Outline", "Charts"))).id("Slides")
+        ok("set_done", "id" to id, "done" to true, "step" to 1)
+        ok("set_done", "id" to id, "done" to true, "step" to 1)
+        val task = ok("update_task", "id" to id, "steps" to JSONArray(listOf("Charts", "Outline", "Practise"))).getJSONArray("tasks").getJSONObject(0)
+        assertEquals("""[["Charts",false],["Outline",true],["Practise",false]]""", JSONArray(saved().tasks.single().steps.map { listOf(it.text, it.done) }).toString())
+        assertEquals("Ask Sam", task.getString("note"))
+        assertFalse(task.getBoolean("done"))
+        assertTrue(no("set_done", "id" to id, "done" to true, "step" to 4).contains("3 steps"))
+        no("update_task", "id" to id, "title" to "Changed", "steps" to JSONArray(List(11) { "$it" }))
+        assertEquals("Slides", saved().tasks.single().title)
+        ok("update_task", "id" to id, "note" to "", "steps" to JSONArray())
+        assertEquals("" to 0, saved().tasks.single().let { it.note to it.steps.size })
+    }
+
     @Test fun refusesWhatMakesNoSense() {
         ok("add_task", "title" to "One")
         val before = saved()

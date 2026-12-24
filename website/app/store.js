@@ -1,6 +1,7 @@
 // What the web version knows and how it changes, by the same rules as the other apps
 // (shared/src/com/uphill/app/data) and in the same format, so that a saved copy fits them all.
 export const WEIGHTS = ['Light', 'Medium', 'Heavy'], EVERY_DAY = 127;
+export const MAX_STEPS = 10, MAX_STEP = 120, MAX_NOTE = 1000;
 const DAY = 864e8, AHEAD = 7, KEEP_DAYS = 45, KEEP_GONE = 60 * 864e5, KEEP_FOCUSED = 340 * 864e5; // ids are microseconds, times milliseconds
 
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -17,6 +18,10 @@ const part = r => (r.id + DAY / 2) % DAY;
 const idOn = (r, day) => Date.parse(day) / 864e5 * DAY + part(r);
 const made = (r, t) => t.id === r.id || t.id % DAY === part(r);
 export const repeatOf = (s, t) => s.repeats.find(r => made(r, t));
+/** What is planned for after `day`, without the days a repeating task comes back on. */
+export const laterThan = (s, day) => s.tasks.filter(t => t.date > day && !s.repeats.some(r => r.id !== t.id && made(r, t))).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.done - b.done || place(a) - place(b));
+/** How much of a task is behind the climber. Its steps take it nearly there; ticking it does the rest. */
+export const share = t => t.done ? 1 : t.steps ? .9 * t.steps.filter(p => p.done).length / t.steps.length : 0;
 export const leftovers = (s, today) => s.tasks.filter(t => !t.done && t.date < today && !repeatOf(s, t));
 
 export function streak(s, today) {
@@ -40,9 +45,9 @@ export const duration = m => m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60
 
 /** Everything the scene needs. */
 export function sceneOf(s, now = new Date()) {
-  const today = dayKey(now), tasks = tasksOn(s, today), sum = l => l.reduce((n, t) => n + t.weight, 0), total = sum(tasks), units = sum(tasks.filter(t => t.done));
+  const today = dayKey(now), tasks = tasksOn(s, today), total = tasks.reduce((n, t) => n + t.weight, 0), units = tasks.reduce((n, t) => n + t.weight * share(t), 0);
   const focus = s.focus && tasks.find(t => t.id === s.focus.taskId && !t.done);
-  const creep = focus ? focus.weight * .9 * Math.min(1, Math.max(0, (now - s.focus.startedAt) / (s.focus.endsAt - s.focus.startedAt))) : 0;
+  const creep = focus ? focus.weight * (.9 - share(focus)) * Math.min(1, Math.max(0, (now - s.focus.startedAt) / (s.focus.endsAt - s.focus.startedAt))) : 0;
   const hour = now.getHours() + now.getMinutes() / 60, monthAgo = plus(today, -30);
   return {
     progress: total ? Math.min(1, (units + creep) / total) : 0, total: tasks.length, done: tasks.filter(t => t.done).length, focusing: !!focus,
@@ -60,6 +65,12 @@ export function clean(json) {
   const list = (v, fn) => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').map(fn).filter(Boolean) : [];
   const title = t => typeof t === 'string' ? t.trim().slice(0, 500) : '';
   const time = v => whole(v, 0, 1439, -1), seen = new Set();
+  /** Notes and steps, left out where there are none. */
+  const noted = t => {
+    const note = typeof t.note === 'string' ? t.note.slice(0, MAX_NOTE) : '';
+    const steps = list(t.steps, p => typeof p.text === 'string' && p.text.trim() ? { text: p.text.slice(0, MAX_STEP), done: p.done === true } : null).slice(0, MAX_STEPS);
+    return { ...note && { note }, ...steps.length && { steps }, ...at(t.notedAt) && { notedAt: at(t.notedAt) } };
+  };
   const map = (v, max) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, n]) => +k > 0 && Number.isSafeInteger(+k) && whole(n, 0, max, null) != null));
   const g = json.settings && typeof json.settings === 'object' ? json.settings : {}, f = json.focus;
   const tasks = list(json.tasks, t => {
@@ -68,13 +79,13 @@ export function clean(json) {
     const task = { id: t.id, title: title(t.title), weight: whole(t.weight, 1, 3, 2), date: t.date, done: t.done === true, changedAt: at(t.changedAt), tickedAt: at(t.tickedAt) };
     if (time(t.time) >= 0) task.time = time(t.time);
     if (at(t.rank)) task.rank = at(t.rank);
-    return task;
+    return Object.assign(task, noted(t));
   });
   return {
     tasks, summits: [...new Set((Array.isArray(json.summits) ? json.summits : []).filter(isDay))].sort(), gone: map(json.gone, Number.MAX_SAFE_INTEGER),
     settingsAt: at(json.settingsAt), focused: map(json.focused, 1440),
     repeats: list(json.repeats, r => Number.isSafeInteger(r.id) && r.id > 0 && title(r.title) && isDay(r.from) && Number.isInteger(r.days)
-      ? { id: r.id, title: title(r.title), weight: whole(r.weight, 1, 3, 2), days: r.days & 127, from: r.from, changedAt: at(r.changedAt), ...time(r.time) >= 0 && { time: time(r.time) } } : null),
+      ? { id: r.id, title: title(r.title), weight: whole(r.weight, 1, 3, 2), days: r.days & 127, from: r.from, changedAt: at(r.changedAt), ...time(r.time) >= 0 && { time: time(r.time) }, ...noted(r) } : null),
     settings: {
       theme: one(g.theme, ['SYSTEM', 'LIGHT', 'DARK']), light: one(g.light, ['LAMP', 'CLOCK']), scene: one(g.scene, ['MOUNTAIN', 'SNOW', 'DESERT', 'FOREST']),
       focusMinutes: whole(g.focusMinutes, 1, 180, 25), dailyCap: whole(g.dailyCap, 1, 99, 5),
@@ -83,20 +94,23 @@ export function clean(json) {
   };
 }
 
+/** What each task of a repeating one starts with, besides its name and weight. */
+const told = r => ({ ...r.time >= 0 && { time: r.time }, ...r.note && { note: r.note }, ...r.steps && { steps: r.steps } });
+
 /** Makes the coming days match what repeats. Doing it again changes nothing. */
 function withRepeats(s, today) {
   const tasks = s.tasks.flatMap(t => {
     const r = t.done || t.date <= today ? null : s.repeats.find(r => r.id !== t.id && made(r, t) && t.date >= r.from);
     if (!r) return [t];
     if (!(r.days & 1 << weekday(t.date))) return [];
-    const { time, ...rest } = t;
-    return [{ ...rest, title: r.title, weight: r.weight, ...r.time >= 0 && { time: r.time } }];
+    const { time, note, steps, ...rest } = t;
+    return [{ ...rest, title: r.title, weight: r.weight, ...told(r) }];
   });
   const there = new Set(tasks.map(t => t.id));
   for (let i = 0; i < AHEAD; i++) for (const r of s.repeats) {
     const day = plus(today, i), id = idOn(r, day);
     if (r.days & 1 << weekday(day) && day >= r.from && !there.has(id) && !(id in s.gone))
-      tasks.push({ id, title: r.title, weight: r.weight, date: day, done: false, changedAt: 0, tickedAt: 0, rank: idOn(r, plus(day, -2)), ...r.time >= 0 && { time: r.time } });
+      tasks.push({ id, title: r.title, weight: r.weight, date: day, done: false, changedAt: 0, tickedAt: 0, rank: idOn(r, plus(day, -2)), ...told(r) });
   }
   return { ...s, tasks };
 }
@@ -115,12 +129,15 @@ function withSummits(s, today) {
 function stamp(before, after, now) {
   const old = new Map(before.tasks.map(t => [t.id, t])), left = new Set(after.tasks.map(t => t.id)), later = was => Math.max(now, (was ?? 0) + 1);
   const same = (a, b) => a && ['title', 'weight', 'date', 'time', 'rank', 'days', 'from'].every(k => a[k] === b[k]);
+  const alike = (a, b) => (a?.note ?? '') === (b.note ?? '') && JSON.stringify(a?.steps ?? []) === JSON.stringify(b.steps ?? []);
+  /** Apart from the rest, as versions before 1.13 don't know notes and steps. */
+  const noted = (was, now) => alike(was, now) ? {} : { notedAt: later(was?.notedAt) };
   const f = before.focus, minutes = f && f !== after.focus ? Math.floor((Math.min(now, f.endsAt) - f.startedAt) / 6e4) : 0;
   return {
     ...after,
     focused: minutes > 0 ? { ...after.focused, [f.startedAt]: minutes } : after.focused,
-    repeats: after.repeats.map(r => { const was = before.repeats.find(o => o.id === r.id); return same(was, r) ? r : { ...r, changedAt: later(was?.changedAt) }; }),
-    tasks: after.tasks.map(t => { const was = old.get(t.id); return !was ? { ...t, changedAt: now, tickedAt: now } : { ...t, changedAt: same(was, t) ? was.changedAt : later(was.changedAt), tickedAt: was.done === t.done ? was.tickedAt : later(was.tickedAt) }; }),
+    repeats: after.repeats.map(r => { const was = before.repeats.find(o => o.id === r.id); return { ...r, ...!same(was, r) && { changedAt: later(was?.changedAt) }, ...noted(was, r) }; }),
+    tasks: after.tasks.map(t => { const was = old.get(t.id); return !was ? { ...t, changedAt: now, tickedAt: now, ...noted(null, t) } : { ...t, changedAt: same(was, t) ? was.changedAt : later(was.changedAt), tickedAt: was.done === t.done ? was.tickedAt : later(was.tickedAt), ...noted(was, t) }; }),
     gone: { ...after.gone, ...Object.fromEntries(before.tasks.filter(t => !left.has(t.id)).map(t => [t.id, now])) },
     settingsAt: ['light', 'dailyCap', 'scene'].some(k => before.settings[k] !== after.settings[k]) ? later(before.settingsAt) : before.settingsAt,
   };
@@ -158,6 +175,7 @@ export function openStore(storage, clock = Date.now) {
     const task = s.tasks.find(t => t.id === id), r = task && repeatOf(s, task);
     return { ...s, tasks: s.tasks.map(t => t.id === id ? { ...t, ...change } : t), repeats: s.repeats.map(o => o === r ? { ...o, ...change } : o) };
   });
+  const repeatFrom = (t, days) => ({ id: t.id, title: t.title, weight: t.weight, days, from: plus(t.date, 1), changedAt: 0, ...told({ ...t, steps: t.steps?.map(p => ({ ...p, done: false })) }) });
   const newId = s => Math.max(clock() * 1000, ...s.tasks.map(t => t.id + 1).filter(id => id < clock() * 1000 + 6e7)) + Math.floor(Math.random() * 1000);
   const without = (s, ids) => ({ ...s, tasks: s.tasks.filter(t => !ids.has(t.id)), focus: s.focus && ids.has(s.focus.taskId) ? null : s.focus });
 
@@ -173,16 +191,32 @@ export function openStore(storage, clock = Date.now) {
       const f = state.focus;
       if (f && clock() >= f.endsAt) update(s => ({ ...s, tasks: s.tasks.map(t => t.id === f.taskId ? { ...t, done: true } : t), focus: null }));
     },
-    add(title, weight, day = today()) {
+    /** With `days` it comes back on those from the day after `day`. */
+    add(title, weight, day = today(), time = -1, days = 0) {
       let added = false;
       title = title.trim();
-      if (title) update(s => tasksOn(s, day).length >= s.settings.dailyCap ? s : (added = true, { ...s, tasks: [...s.tasks, { id: newId(s), title, weight, date: day, done: false }] }));
+      if (title) update(s => {
+        if (tasksOn(s, day).length >= s.settings.dailyCap) return s;
+        const task = { id: newId(s), title, weight, date: day, done: false, ...time >= 0 && { time } };
+        added = true;
+        return { ...s, tasks: [...s.tasks, task], repeats: days ? [...s.repeats, repeatFrom(task, days)] : s.repeats };
+      });
       return added;
     },
     toggle: id => update(s => ({ ...s, tasks: s.tasks.map(t => t.id === id ? { ...t, done: !t.done } : t), focus: s.focus?.taskId === id ? null : s.focus })),
     remove: id => update(s => without(s, new Set([id]))),
     rename: (id, title) => { title = title.trim(); if (title) editAll(id, { title }); },
     weigh: (id, weight) => editAll(id, { weight }),
+    /** The task's, and those of the ones to come if it repeats. Empty steps are left out. */
+    note: (id, note) => editAll(id, { note: note.trim().slice(0, MAX_NOTE) }),
+    steps: (id, change) => update(s => {
+      const task = s.tasks.find(t => t.id === id), r = task && repeatOf(s, task);
+      if (!task) return s;
+      const steps = change(task.steps ?? []).map(p => ({ ...p, text: p.text.replace(/\s+/g, ' ').trim().slice(0, MAX_STEP) })).filter(p => p.text).slice(0, MAX_STEPS);
+      const put = (o, steps) => { const { steps: old, ...rest } = o; return steps.length ? { ...rest, steps } : rest; };
+      return { ...s, tasks: s.tasks.map(t => t === task ? put(t, steps) : t), repeats: s.repeats.map(o => o === r ? put(o, steps.map(p => ({ ...p, done: false }))) : o) };
+    }),
+    tickStep: (id, i) => edit(id, t => ({ steps: t.steps.map((p, at) => at === i ? { ...p, done: !p.done } : p) })),
     move: (id, date) => edit(id, () => ({ date })),
     /** Puts tasks of one day in this order. They trade places among themselves, so any others stay where they are. */
     arrange: ids => update(s => {
@@ -195,7 +229,7 @@ export function openStore(storage, clock = Date.now) {
       const task = s.tasks.find(t => t.id === id), old = task && repeatOf(s, task);
       if (!task) return s;
       const from = plus(task.date, 1);
-      return { ...s, repeats: old ? s.repeats.map(r => r === old ? { ...r, days, from } : r) : [...s.repeats, { id, title: task.title, weight: task.weight, days, from, changedAt: 0, ...task.time >= 0 && { time: task.time } }] };
+      return { ...s, repeats: old ? s.repeats.map(r => r === old ? { ...r, days, from } : r) : [...s.repeats, repeatFrom(task, days)] };
     }),
     /** Today's task stays; the ones already made for later days go. */
     stopRepeat: id => update(s => { const task = s.tasks.find(t => t.id === id), old = task && repeatOf(s, task); return { ...s, repeats: s.repeats.map(r => r === old ? { ...r, days: 0, from: plus(today(), 1) } : r) }; }),

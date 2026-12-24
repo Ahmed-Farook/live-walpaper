@@ -67,6 +67,18 @@ object MacDesktop : SystemWallpaper {
         }
     }
 
+    /** The app in front, to give the screen back to; null if that is Uphill itself. */
+    fun appInFront(): Pointer? = fromMainThread {
+        val app = ask(ask(type("NSWorkspace"), "sharedWorkspace"), "frontmostApplication") ?: return@fromMainThread null
+        val own = Pointer.nativeValue(ask(app, "processIdentifier") ?: Pointer.NULL).toInt() == ProcessHandle.current().pid().toInt()
+        if (own) null else ask(app, "retain")
+    }
+
+    fun bringBack(app: Pointer) = onMainThread {
+        ask(app, "activateWithOptions:", 0L)
+        ask(app, "release")
+    }
+
     private fun ask(target: Pointer?, selector: String, vararg arguments: Any?): Pointer? {
         val sel = objc.getFunction("sel_registerName").invokePointer(arrayOf(selector))
         return objc.getFunction("objc_msgSend").invokePointer(arrayOf(target, sel, *arguments))
@@ -79,7 +91,7 @@ object MacDesktop : SystemWallpaper {
     }
 
     /** Waits for the answer, so it must not be called on the main thread itself. */
-    private fun <T> fromMainThread(block: () -> T): T? {
+    internal fun <T> fromMainThread(block: () -> T): T? {
         val answer = CompletableFuture<T?>()
         onMainThread { answer.complete(runCatching(block).getOrNull()) }
         return runCatching { answer.get(5, TimeUnit.SECONDS) }.getOrNull()

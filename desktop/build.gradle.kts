@@ -8,7 +8,7 @@ plugins {
 }
 
 // -PappVersion=1.0.0 builds an "old" app, to see the update banner.
-val appVersion = providers.gradleProperty("appVersion").getOrElse("1.12.1")
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.13.0")
 
 // For tests only. -PupdateFeed=http://localhost:8000/update.json installs updates from there; -PtestCopy=x
 // makes a Mac app with an identity, tasks and widget of its own, to run beside the real one.
@@ -32,6 +32,7 @@ sourceSets.test { kotlin.setSrcDirs(listOf("test")) }
 // The app has one task list per process, so tests that use it must not share one.
 tasks.withType<Test> {
     setForkEvery(1)
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
     timeout = Duration.ofMinutes(10)
 }
 
@@ -84,6 +85,21 @@ compose.desktop {
                 // Fixed, so a newer installer replaces an older one instead of sitting beside it.
                 upgradeUuid = "6f0c2c54-5f0b-4e0e-9a5d-3a1d2f1c7b42"
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the Windows program
+
+if (System.getProperty("os.name").startsWith("Windows")) {
+    tasks.matching { it.name == "createDistributable" }.configureEach {
+        val script = file("manifest.ps1").path
+        val program = layout.buildDirectory.file("compose/binaries/main/app/Uphill/Uphill.exe").get().asFile.path
+        doLast {
+            val command = listOf("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, program)
+            val run = ProcessBuilder(command).redirectErrorStream(true).start()
+            println(run.inputStream.bufferedReader().readText())
+            check(run.waitFor() == 0) { "manifest.ps1 failed" }
         }
     }
 }

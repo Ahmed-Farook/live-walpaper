@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,16 +41,9 @@ class AddTaskActivity : ComponentActivity() {
                     ) {
                         val count = state.tasksOn(TaskStore.today()).size
                         SectionTitle("New task", "$count of ${state.settings.dailyCap}")
-                        if (count < state.settings.dailyCap) {
-                            val focus = remember { FocusRequester() }
-                            LaunchedEffect(Unit) { focus.requestFocus() }
-                            AddTask(focus, onAdded = ::finish)
-                        } else {
-                            Text(
-                                "Today's hill is full. Finish these first.",
-                                style = Type.caption, color = P.textSecondary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                            )
-                        }
+                        val focus = remember { FocusRequester() }
+                        LaunchedEffect(Unit) { focus.requestFocus() }
+                        AddTask(focus, onAdded = ::finish)
                     }
                 }
             }

@@ -55,6 +55,11 @@ const val TAB_FOCUS = 1
 const val TAB_CLIMBS = 2
 const val TAB_SETTINGS = 3
 
+/** Also how many days ahead each list begins. */
+const val LIST_TODAY = 0
+const val LIST_TOMORROW = 1
+const val LIST_LATER = 2
+
 /** Which tab is open, held outside [App] so menus and shortcuts can change it too. */
 class Navigator(tab: Int = 0) {
     var tab by mutableIntStateOf(tab)
@@ -63,12 +68,12 @@ class Navigator(tab: Int = 0) {
     var addRequests by mutableIntStateOf(0)
         private set
 
-    /** Whether Home lists tomorrow's tasks instead of today's. */
-    var tomorrow by mutableStateOf(false)
+    /** Which tasks Home lists: today's, tomorrow's or later ones. */
+    var list by mutableIntStateOf(LIST_TODAY)
 
     fun newTask() {
         tab = 0
-        tomorrow = false
+        list = LIST_TODAY
         addRequests++
     }
 
@@ -100,7 +105,7 @@ fun App(
     // Watches the clock: ends a focus session on time and starts a fresh list after midnight.
     LaunchedEffect(state.focus) {
         while (true) {
-            if (today != TaskStore.today()) navigator.tomorrow = false // it has come
+            if (today != TaskStore.today()) navigator.list = LIST_TODAY // it has come
             today = TaskStore.today()
             TaskStore.settle()
             val focus = state.focus

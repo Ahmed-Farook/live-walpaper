@@ -39,8 +39,12 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
 
 - **Home**: the lightbox scene on top and today's tasks below. Tick a task and the climber pushes
   the boulder up in front of you.
+- **Quick add**: type a day, time or repeat along with the task, as in "Gym tomorrow 6pm" or "Water plants every Monday". What Uphill
+  understood shows below the line before you add it.
+- **Add from any app** (Mac and Windows): turn on **Settings > Quick add**, and a keyboard shortcut opens a small bar over whatever you are doing.
+- **Notes and steps**: press **⋯** on a task to keep a note with it, or to split it into up to 10 steps. Each step moves the boulder a little.
 - **Repeat**: press **⋯** on a task and pick the days it comes back, or **Every day**. Skip one day or stop at any time.
-- **Tomorrow**: switch from **Today** to **Tomorrow** above the list to plan ahead. Those tasks are there when the day begins.
+- **Tomorrow and Later**: switch from **Today** to **Tomorrow** or **Later** above the list to plan ahead. Those tasks are there when the day begins.
 - **Order and names**: drag a task to move it (on a phone, hold it first). Press **⋯** to rename it.
 - **Reminders**: press **⋯** on a task and pick a time, or turn on one **Evening nudge** in Settings for days that aren't finished.
   On Windows they come while Uphill is open.
@@ -54,9 +58,10 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
   Cmd+N on a Mac and Ctrl+N on Windows.
 - **AI assistants** (Mac and Windows): **Settings > AI assistants > Connect Claude app** lets Claude read and change your tasks when you
   ask it to. It is off until you connect it, and what Claude reads goes to Anthropic. Other apps that speak MCP can start `Uphill --mcp`.
-- **Live wallpaper** (Mac): **Settings > Set as wallpaper** puts the climb behind your desktop icons on every
-  display. Your own wallpaper isn't changed; it is back as soon as you turn this off or quit Uphill.
-  **Lock screen**, once that is on, also shows a still picture of the climb there. That one does replace your Mac's
+- **Live wallpaper** (Mac and Windows): **Settings > Set as wallpaper** puts the climb behind your desktop icons on every
+  display. Your own wallpaper isn't changed; it is back as soon as you turn this off or quit Uphill. On Windows, Uphill keeps an
+  icon near the clock, and **Open with Windows** brings the wallpaper back after a restart.
+  **Lock screen** (Mac), once the wallpaper is on, also shows a still picture of the climb there. That one does replace your Mac's
   wallpaper, and turning it off puts your picture back.
 - **Live wallpaper** (Android): the same scene on your home screen. The boulder's height is your weighted progress
   for today. (Some phones, Samsung among them, only allow still pictures on the lock screen.)
@@ -94,7 +99,9 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it wi
 | `app/…/widget/TaskWidget.kt` | The home-screen widget |
 | `app/…/platform/`, `desktop/…/platform/` | What differs per system: drawing calls, haptics or sound, storage |
 | `desktop/…/Main.kt` | The desktop window, Mac menus and shortcuts |
-| `desktop/…/Wallpaper.kt` | The live wallpaper on a Mac |
+| `shared/…/data/QuickAdd.kt` | Understands days, times and repeats typed with a task; `tools/quick-add.txt` checks it and its twin on the web |
+| `desktop/…/Wallpaper.kt` | The live wallpaper on a Mac and on Windows |
+| `desktop/…/platform/WindowsDesktop.kt` | Where that goes on Windows: a window behind the desktop icons |
 | `desktop/widget/` | The Mac desktop widget, in Swift; building the Mac app needs Xcode |
 | `desktop/…/platform/Installer.kt`, `app/…/platform/Installer.kt` | Put a downloaded update in place |
 
@@ -106,7 +113,7 @@ the sky keeps up with the clock and the day resets at midnight. No alarms; the w
 ## Build for desktop
 
 `shared/` holds the tasks, the scene and the screens; `app/` (Android) and `desktop/` (Mac and Windows)
-both compile it and add only what their system needs. The widget and live wallpaper are on Android and Mac.
+both compile it and add only what their system needs. Widgets are on Android and Mac.
 
 ```
 ./gradlew :desktop:run          # try it

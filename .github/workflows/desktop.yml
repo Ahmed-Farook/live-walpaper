@@ -56,6 +56,12 @@ jobs:
           python desktop/test/assistant.py $app "While open"
           taskkill //F //IM Uphill.exe; sleep 2
           python desktop/test/assistant.py $app "While closed" "While open"
+      - name: Use its wallpaper, keys and add bar
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Stop-Process -Name Uphill -Force -ErrorAction SilentlyContinue
+          desktop\test\windows.ps1 desktop\build\compose\binaries\main\app\Uphill\Uphill.exe
       - name: Install it the way an update does
         if: runner.os == 'Windows'
         shell: pwsh

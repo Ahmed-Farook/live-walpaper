@@ -27,9 +27,9 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .tabs [aria-current] { color: var(--text); }
 
 .steps { display: flex; gap: 4px; padding: 12px 16px 0; }
-.steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--strong); transition: background .3s; }
-.steps .on { background: var(--accent); }
-.days { display: flex; align-items: baseline; gap: 20px; padding: 14px 20px 4px; }
+.steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--strong); overflow: hidden; }
+.steps b { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.days { display: flex; align-items: baseline; gap: clamp(12px, 4vw, 20px); padding: 14px 20px 4px; }
 .days button { min-height: 44px; font-size: 21px; font-weight: 700; letter-spacing: -.02em; color: var(--faint); }
 .days [aria-pressed=true] { color: var(--text); }
 .days span { margin-left: auto; color: var(--soft); font-size: 15px; }
@@ -37,11 +37,25 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 
 .task { position: relative; background: var(--bg); }
 .row { display: flex; align-items: center; min-height: 66px; padding: 0 8px 0 20px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.row::after { content: ""; position: absolute; left: 62px; right: 0; top: 65px; border-bottom: 1px solid var(--line); }
+.task::after { content: ""; position: absolute; left: 62px; right: 0; bottom: 0; border-bottom: 1px solid var(--line); }
+.when { padding: 16px 20px 0; color: var(--soft); font-size: 15px; font-weight: 650; }
 .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; min-height: 66px; text-align: left; border-radius: 12px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .check i { flex: none; width: 26px; height: 26px; border: 2px solid var(--faint); border-radius: 50%; display: grid; place-items: center; }
 .check b { display: block; font-weight: 600; overflow-wrap: anywhere; line-height: 1.25; }
 .check small { display: block; font-size: 14.5px; color: var(--soft); }
+.check .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check > span { min-width: 0; padding: 9px 0; }
+.parts { padding: 0 12px 10px 52px; }
+.parts li > * { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 4px 10px; border-radius: 10px; text-align: left; font-size: 15.5px; overflow-wrap: anywhere; }
+.parts i, .edit i { flex: none; width: 18px; height: 18px; border: 2px solid var(--faint); border-radius: 50%; }
+.parts [aria-checked=true] i, .edit .on i { background: var(--accent); border-color: var(--accent); }
+.parts [aria-checked=true] { color: var(--soft); text-decoration: line-through; }
+.edit { border-radius: 12px; background: var(--strong); }
+.edit > div { display: flex; align-items: center; gap: 12px; padding: 0 2px 0 14px; }
+.edit input { flex: 1; min-width: 0; width: 100%; height: 46px; border: 0; background: none; }
+.edit > input { padding: 0 14px; }
+.edit input::placeholder, .field::placeholder { color: var(--soft); opacity: 1; font-weight: 400; }
+textarea.field { height: auto; padding: 12px 14px; font: inherit; color: inherit; resize: none; }
 .done .check i { background: var(--ink); border-color: var(--ink); }
 .done .check i::after { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid var(--on-ink); border-width: 0 2.5px 2.5px 0; rotate: 45deg; }
 .done .check b { color: var(--soft); text-decoration: line-through; font-weight: 500; }
@@ -79,6 +93,11 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 #add input { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 0; border-radius: 12px; background: none; }
 #add input::placeholder { color: var(--soft); opacity: 1; }
 #add .pill { padding: 0 15px; }
+.plan { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px 0 20px; }
+.plan p { flex: 1; }
+.plan b { font-weight: 650; font-size: 15.5px; }
+.plan small { display: block; color: var(--soft); font-size: 14px; }
+.plan button { min-height: 44px; padding: 0 10px; color: var(--soft); font-size: 15px; font-weight: 600; }
 .under { padding: 0 20px; font-size: 14px; color: var(--faint); }
 
 .ring { position: relative; width: min(280px, 70vw); aspect-ratio: 1; margin: 8px auto 20px; display: grid; place-items: center; text-align: center; }
@@ -126,13 +145,14 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .scenes canvas { border-radius: 11px; background: #140803; }
 .scenes [aria-checked=true] { color: var(--text); }
 .scenes [aria-checked=true] div { border-color: var(--text); }
-.toast { position: fixed; z-index: 9; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); translate: -50% 0; max-width: calc(100vw - 32px); padding: 13px 20px; border-radius: 14px; background: var(--ink); color: var(--on-ink); font-weight: 600; font-size: 15.5px; }
+.toast { position: fixed; z-index: 9; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); translate: -50% 0; width: max-content; max-width: calc(100vw - 32px); padding: 13px 20px; border-radius: 14px; background: var(--ink); color: var(--on-ink); font-weight: 600; font-size: 15.5px; }
 
 @media (hover: hover) {
   .pill:hover, .week button:hover, .icon:hover { background: color-mix(in srgb, var(--strong) 82%, var(--text)); }
   .pill.main:hover, .go:hover:not(:disabled), .week [aria-pressed=true]:hover { background: color-mix(in srgb, var(--ink) 82%, var(--bg)); }
   .icon:hover { background: var(--surface); }
-  .row:hover { background: var(--surface); }
+  .row:hover, .parts button:hover { background: var(--surface); }
+  .plan button:hover { color: var(--text); }
   .seg button:hover, .days button:hover, .tabs a:hover { color: var(--text); }
 }
 @media (max-width: 859px) {

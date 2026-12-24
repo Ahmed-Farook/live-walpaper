@@ -15,10 +15,11 @@ const byId = l => [...l].sort((a, b) => a.id - b.id), sorted = o => Object.fromE
 /** The same content always gives the same text. */
 export function encode(d) {
   const time = t => t.time >= 0 ? { time: t.time } : {};
+  const noted = t => ({ ...t.note && { note: t.note }, ...t.steps && { steps: t.steps.map(p => ({ text: p.text, done: p.done })) }, ...t.notedAt > 0 && { notedAt: t.notedAt } });
   return JSON.stringify({
-    v: 1, tasks: byId(d.tasks).map(t => ({ id: t.id, title: t.title, weight: t.weight, date: t.date, done: t.done, changedAt: t.changedAt, tickedAt: t.tickedAt, ...time(t), ...t.rank > 0 && { rank: t.rank } })),
+    v: 1, tasks: byId(d.tasks).map(t => ({ id: t.id, title: t.title, weight: t.weight, date: t.date, done: t.done, changedAt: t.changedAt, tickedAt: t.tickedAt, ...time(t), ...t.rank > 0 && { rank: t.rank }, ...noted(t) })),
     gone: sorted(d.gone), summits: [...d.summits].sort(), light: d.light, dailyCap: d.dailyCap, settingsAt: d.settingsAt,
-    ...d.repeats.length && { repeats: byId(d.repeats).map(r => ({ id: r.id, title: r.title, weight: r.weight, days: r.days, from: r.from, changedAt: r.changedAt, ...time(r) })) },
+    ...d.repeats.length && { repeats: byId(d.repeats).map(r => ({ id: r.id, title: r.title, weight: r.weight, days: r.days, from: r.from, changedAt: r.changedAt, ...time(r), ...noted(r) })) },
     ...Object.keys(d.focused).length && { focused: sorted(d.focused) }, ...d.scene && { scene: d.scene },
   });
 }
@@ -35,11 +36,17 @@ export function decode(text) {
 const by = (...parts) => (a, b) => { for (const p of parts) { const x = p(a), y = p(b); if (x !== y) return x < y ? -1 : 1; } return 0; };
 const time = t => t.time ?? -1, rest = by(t => t.changedAt, t => t.date, t => t.weight, time, t => t.rank ?? 0, t => t.title), tick = by(t => t.tickedAt, t => t.done);
 const rule = by(r => r.changedAt, r => r.days, r => r.weight, r => r.from, time, r => r.title), look = by(d => d.settingsAt, d => LIGHTS.indexOf(d.light), d => d.dailyCap, d => SCENES.indexOf(d.scene));
+const stepsKey = t => (t.steps ?? []).map(p => (p.done ? '1' : '0') + p.text + '\n').join(''), notes = by(t => t.notedAt ?? 0, t => t.note ?? '', stepsKey);
+/** `t`, with the later one's note and steps. */
+function withNotes(t, a, b) {
+  const { note, steps, notedAt, ...rest } = t, more = notes(b, a) > 0 ? b : a;
+  return { ...rest, ...more.note && { note: more.note }, ...more.steps && { steps: more.steps }, ...more.notedAt && { notedAt: more.notedAt } };
+}
 const most = (a, b) => { const all = { ...a }; for (const [k, v] of Object.entries(b)) all[k] = Math.max(all[k] ?? 0, v); return all; };
 
 /**
- * Brings in what another device knows. The later change wins, for a tick and for the rest of a task
- * separately, and a deleted task stays deleted. The order devices are heard in makes no difference,
+ * Brings in what another device knows. The later change wins, for a tick, for the note and steps, and for
+ * the rest of a task separately, and a deleted task stays deleted. The order devices are heard in makes no difference,
  * and hearing the same thing twice changes nothing.
  */
 export function merge(s, other) {
@@ -48,10 +55,13 @@ export function merge(s, other) {
     const a = mine.get(id), b = theirs.get(id);
     if (!a || !b) return a ?? b;
     const last = rest(b, a) > 0 ? b : a, ticked = tick(b, a) > 0 ? b : a;
-    return { ...last, done: ticked.done, tickedAt: ticked.tickedAt };
+    return { ...withNotes(last, a, b), done: ticked.done, tickedAt: ticked.tickedAt };
   });
   const unfinished = new Set(tasks.filter(t => !t.done).map(t => t.date)), repeats = new Map();
-  for (const r of [...s.repeats, ...other.repeats]) if (!repeats.has(r.id) || rule(r, repeats.get(r.id)) > 0) repeats.set(r.id, r);
+  for (const r of [...s.repeats, ...other.repeats]) {
+    const was = repeats.get(r.id);
+    repeats.set(r.id, was ? withNotes(rule(r, was) > 0 ? r : was, was, r) : r);
+  }
   return {
     ...s, tasks, gone, summits: [...new Set([...s.summits, ...other.summits])].filter(d => !unfinished.has(d)).sort(),
     settings: look(other, docOf(s)) > 0 ? { ...s.settings, light: other.light, dailyCap: other.dailyCap, scene: other.scene ?? s.settings.scene } : s.settings,

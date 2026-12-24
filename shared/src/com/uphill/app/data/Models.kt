@@ -13,6 +13,9 @@ enum class Weight(val units: Int, val label: String) {
     }
 }
 
+/** One small part of a task. */
+data class Step(val text: String, val done: Boolean = false)
+
 data class Task(
     val id: Long,
     val title: String,
@@ -27,8 +30,17 @@ data class Task(
     val time: Int = -1,
     /** Its place in the day's list once the user has moved it. Until then that is the order of creation, which [id] tells. */
     val rank: Long = 0,
+    val note: String = "",
+    val steps: List<Step> = emptyList(),
+    /** When its note or steps last changed. Apart from [changedAt], as versions before 1.13 don't know them. */
+    val notedAt: Long = 0,
 ) {
     val place: Long get() = if (rank > 0) rank else id
+
+    /** How much of it is behind the climber, 0..1. Its steps take it nearly there; ticking it does the rest. */
+    val share: Float get() = if (done) 1f else if (steps.isEmpty()) 0f else ALMOST * steps.count { it.done } / steps.size
+
+    companion object { const val ALMOST = 0.9f }
 }
 
 /** A running focus timer on one task. The task is completed when the timer runs out. */
@@ -56,7 +68,7 @@ data class Settings(
     val scene: Scene = Scene.MOUNTAIN,
     val focusMinutes: Int = 25,
     val dailyCap: Int = MAX_TASKS_PER_DAY,
-    /** Mac only: show the live scene behind the desktop icons. Android asks the system instead. */
+    /** Computers only: show the live scene behind the desktop icons. Android asks the system instead. */
     val desktopWallpaper: Boolean = false,
     /** Mac only: also keep a still of the scene as the system wallpaper, which the lock screen shows. */
     val lockScreen: Boolean = false,
@@ -68,6 +80,8 @@ data class Settings(
     val dismissedUpdate: String = "",
     /** The hour for one reminder of an unfinished day, on this device only; 0 for none. */
     val eveningNudge: Int = 0,
+    /** Computers only: which keys open the small "Add a task" bar from any other app, as numbered there; 0 for none. */
+    val quickKeys: Int = 0,
 )
 
 data class AppState(
@@ -93,6 +107,12 @@ data class AppState(
     /** The day's tasks as every list shows them: what is left to do first, then what is done. */
     fun listOn(day: LocalDate): List<Task> = tasksOn(day).sortedBy { it.done }
 
+    /** What is planned for after [day], without the days a repeating task comes back on. */
+    fun later(day: LocalDate): List<Task> {
+        val key = day.toString()
+        return tasks.filter { t -> t.date > key && repeats.none { it.id != t.id && it.made(t) } }.sortedWith(compareBy({ it.date }, { it.done }, { it.place }))
+    }
+
     /** Unfinished tasks from earlier days, offered for carrying over to today. Repeating ones come back anyway. */
     fun leftovers(today: LocalDate): List<Task> {
         val key = today.toString()
@@ -110,6 +130,10 @@ data class AppState(
         return count
     }
 }
+
+const val MAX_STEPS = 10
+const val MAX_STEP_LENGTH = 120
+const val MAX_NOTE_LENGTH = 1000
 
 /** The cap until the user picks another. */
 const val MAX_TASKS_PER_DAY = 5

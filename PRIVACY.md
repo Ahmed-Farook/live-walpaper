@@ -3,7 +3,7 @@
 Uphill has no ads and no tracking, and your tasks never pass through a server of ours. Nobody but you can see them through it.
 
 - **Your tasks** are kept on your device.
-- **Syncing is off until you turn it on.** Then Uphill keeps a copy of your tasks, your finished days and three settings
+- **Syncing is off until you turn it on.** Then Uphill keeps a copy of your tasks with their notes and steps, your finished days and three settings
   (scene, scene light and tasks per day) in a hidden folder of your own Google Drive, and reads it on your other devices. It asks for the
   `drive.appdata` permission, which covers that folder only: it can't see your other files. It also shows you which
   Google account is in use. Nothing is sent to anyone else.

@@ -1,9 +1,11 @@
 // The web app's rules: node tools/web-test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bestStreak, clean, dayKey, duration, focusByDay, leftovers, listOn, openStore, plus, repeatText, sceneOf, streak, tasksOn, weekday } from '../website/app/store.js';
 import { decode, docOf, encode, join, merge } from '../website/app/sync.js';
+import { describe, readPlan } from '../website/app/quick.js';
 import { DELETE, GET, POST } from '../website/api/google.mjs';
 
 const memory = (start = {}) => { const m = new Map(Object.entries(start)); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
@@ -13,6 +15,36 @@ function open(storage = memory()) {
   const names = (day = store.today()) => listOn(store.state, day).map(t => t.title), id = title => store.state.tasks.find(t => t.title === title).id;
   return { store, time, storage, names, id, next: (days = 1) => { time.now += days * 864e5; store.settle(); } };
 }
+
+test('typed days and times', () => {
+  const now = new Date(2026, 11, 24, 10), time = m => m < 0 ? '-' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const lines = readFileSync(new URL('./quick-add.txt', import.meta.url), 'utf8').split('\n').filter(l => l.trim() && l[0] !== '#');
+  assert(lines.length > 50);
+  for (const line of lines) {
+    const [typed, ...wanted] = line.split(' | '), p = readPlan(typed, '2026-12-24', now);
+    assert.equal(p ? [p.title, p.day, time(p.time), p.days || '-'].join(' | ') : '', wanted.join(' | '), typed);
+  }
+  const say = text => describe(readPlan(text, '2026-12-24', now), '2026-12-24');
+  assert.equal(say('Gym tomorrow 6pm'), 'Tomorrow \u00B7 6:00 PM'); assert.equal(say('Gym every monday'), 'Mon from Dec 28');
+  assert.equal(say('Gym daily 7am'), 'Every day from tomorrow \u00B7 7:00 AM'); assert.equal(say('Gym next friday'), 'Fri, Jan 1');
+});
+
+test('notes and steps', () => {
+  const { store, id, next, storage } = open(), task = () => tasksOn(store.state, store.today())[0];
+  store.add('Clean', 2, store.today(), 540, 127); store.add('Read', 2);
+  store.steps(id('Clean'), l => [...l, { text: ' Kitchen ', done: false }, { text: 'Bath', done: false }, { text: ' ', done: false }]); store.note(id('Clean'), ' Cloths under the sink ');
+  store.tickStep(id('Clean'), 0);
+  assert.deepEqual(task().steps, [{ text: 'Kitchen', done: true }, { text: 'Bath', done: false }]); assert.equal(task().note, 'Cloths under the sink'); assert.equal(task().time, 540);
+  assert.equal(sceneOf(store.state, new Date(2026, 11, 24, 10)).progress, .9 * .5 * 2 / 4);
+  assert.deepEqual(open(storage).store.state.tasks.map(t => t.steps), store.state.tasks.map(t => t.steps), 'kept');
+  // A version that knows nothing of notes can't take them away.
+  const old = decode(encode(docOf(store.state)));
+  for (const o of [...old.tasks, ...old.repeats]) { delete o.note; delete o.steps; delete o.notedAt; o.title = 'Tidy'; o.changedAt += 5; }
+  const both = merge(store.state, old);
+  assert.deepEqual([both.tasks[0].title, both.tasks[0].note, both.tasks[0].steps.length], ['Tidy', 'Cloths under the sink', 2]); assert.equal(both.repeats[0].note, 'Cloths under the sink');
+  next(); assert.deepEqual(task().steps, [{ text: 'Kitchen', done: false }, { text: 'Bath', done: false }], 'afresh every day'); assert.equal(task().note, 'Cloths under the sink');
+  store.steps(task().id, () => []); assert(!task().steps);
+});
 
 test('days', () => {
   assert.equal(plus('2026-12-31', 1), '2027-01-01'); assert.equal(plus('2028-03-01', -1), '2028-02-29');
@@ -132,7 +164,8 @@ test('syncing devices always agree', () => {
       devices.forEach(d => { d.time.now += roll(3); });
       if (roll(3) === 0) { hear(devices[i]); docs[i] = encode(docOf(store.state)); continue; }
       if (!t) store.add('New', 1); else [() => store.toggle(t.id), () => store.remove(t.id), () => store.rename(t.id, 'Name ' + step), () => store.weigh(t.id, 1 + roll(3)), () => store.repeat(t.id, 1 + roll(127)), () => store.add('New ' + step, 2),
-        () => store.arrange(tasks.map(t => t.id).reverse()), () => store.set({ scene: ['SNOW', 'DESERT'][roll(2)] })][roll(8)]();
+        () => store.arrange(tasks.map(t => t.id).reverse()), () => store.set({ scene: ['SNOW', 'DESERT'][roll(2)] }), () => store.note(t.id, ['', 'Note ' + step][roll(2)]),
+        () => store.steps(t.id, l => roll(3) ? [...l, { text: 'Step ' + step, done: false }] : []), () => t.steps && store.tickStep(t.id, roll(t.steps.length))][roll(11)]();
     }
     for (let round = 0; round < 3; round++) devices.forEach((d, i) => { hear(d); docs[i] = encode(docOf(d.store.state)); });
     assert.equal(docs[1], docs[0], 'seed ' + seed); assert.equal(docs[2], docs[0], 'seed ' + seed);

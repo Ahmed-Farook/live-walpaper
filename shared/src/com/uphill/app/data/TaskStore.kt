@@ -83,14 +83,16 @@ object TaskStore {
 
     fun today(): LocalDate = LocalDate.now()
 
-    fun add(title: String, weight: Weight, day: LocalDate = today()): Boolean {
+    /** With [days], as in [Repeat.days], it comes back on those from the day after [day]. */
+    fun add(title: String, weight: Weight, day: LocalDate = today(), time: Int = -1, days: Int = 0): Boolean {
         val clean = title.trim()
         if (clean.isEmpty()) return false
         var added = false
         update { s ->
             if (s.tasksOn(day).size >= s.settings.dailyCap) return@update s
             added = true
-            s.copy(tasks = s.tasks + Task(newId(s), clean, weight, day.toString()))
+            val task = Task(newId(s), clean, weight, day.toString(), time = time)
+            s.copy(tasks = s.tasks + task, repeats = if (days == 0) s.repeats else s.repeats + repeatFrom(task, task.id, days))
         }
         return added
     }
@@ -107,6 +109,11 @@ object TaskStore {
         s.copy(tasks = s.tasks.map { if (it.id == id) it.copy(date = day.toString()) else it }, focus = s.focus?.takeUnless { it.taskId == id })
     }
 
+    private fun repeatFrom(task: Task, id: Long, days: Int) = Repeat(
+        id, task.title, task.weight, days, LocalDate.parse(task.date).plusDays(1).toString(),
+        time = task.time, note = task.note, steps = task.steps.map { it.copy(done = false) },
+    )
+
     /** Brings a task back on [days] of the week, as in [Repeat.days], from the day after the one it is on. */
     fun setRepeat(id: Long, days: Int) = update { s ->
         val task = s.tasks.firstOrNull { it.id == id } ?: return@update s
@@ -118,7 +125,7 @@ object TaskStore {
         s.copy(
             tasks = s.tasks.map { if (it.id == id) it.copy(id = lasting) else it },
             focus = s.focus?.let { if (it.taskId == id) it.copy(taskId = lasting) else it },
-            repeats = s.repeats + Repeat(lasting, task.title, task.weight, days, from, time = task.time),
+            repeats = s.repeats + repeatFrom(task, lasting, days),
         )
     }
 
@@ -175,6 +182,32 @@ object TaskStore {
         )
     }
 
+    /** Changes a task's note, and of the ones to come if it repeats. */
+    fun setNote(id: Long, note: String) = update { s ->
+        val clean = note.trim().take(MAX_NOTE_LENGTH)
+        val repeat = s.tasks.firstOrNull { it.id == id }?.let(s::repeatOf)
+        s.copy(
+            tasks = s.tasks.map { if (it.id == id) it.copy(note = clean) else it },
+            repeats = s.repeats.map { if (it.id == repeat?.id) it.copy(note = clean) else it },
+        )
+    }
+
+    /** Changes which steps a task has, and the ones to come if it repeats. Empty ones are left out. */
+    fun setSteps(id: Long, change: (List<Step>) -> List<Step>) = update { s ->
+        val task = s.tasks.firstOrNull { it.id == id } ?: return@update s
+        val repeat = s.repeatOf(task)
+        val steps = change(task.steps).map { it.copy(text = it.text.replace(Regex("\\s+"), " ").trim().take(MAX_STEP_LENGTH)) }.filter { it.text.isNotEmpty() }.take(MAX_STEPS)
+        val fresh = steps.map { it.copy(done = false) }
+        s.copy(
+            tasks = s.tasks.map { if (it.id == id) it.copy(steps = steps) else it },
+            repeats = s.repeats.map { if (it.id == repeat?.id) it.copy(steps = fresh) else it },
+        )
+    }
+
+    fun tickStep(id: Long, index: Int) = update { s ->
+        s.copy(tasks = s.tasks.map { t -> if (t.id != id) t else t.copy(steps = t.steps.mapIndexed { i, step -> if (i == index) step.copy(done = !step.done) else step }) })
+    }
+
     /** Moves unfinished tasks from earlier days onto today, up to the daily cap. */
     fun carryOver() = update { s ->
         val today = today()
@@ -217,6 +250,8 @@ object TaskStore {
     fun setWidgetOpacity(opacity: Int) = update { it.copy(settings = it.settings.copy(widgetOpacity = opacity)) }
 
     fun setEveningNudge(hour: Int) = update { it.copy(settings = it.settings.copy(eveningNudge = hour)) }
+
+    fun setQuickKeys(choice: Int) = update { it.copy(settings = it.settings.copy(quickKeys = choice)) }
 
     fun setLockScreen(on: Boolean) = update { it.copy(settings = it.settings.copy(lockScreen = on)) }
 
@@ -266,13 +301,19 @@ object TaskStore {
             focused = if (session != null && minutes > 0) after.focused + (session.startedAt to minutes) else after.focused,
             repeats = after.repeats.map { r ->
                 val was = repeated[r.id]
-                if (r == was) r else r.copy(changedAt = maxOf(now, (was?.changedAt ?: 0) + 1))
+                val noted = r.note != (was?.note ?: "") || r.steps != (was?.steps ?: emptyList<Step>())
+                val rest = was == null || r.copy(note = was.note, steps = was.steps) != was
+                r.copy(
+                    changedAt = if (rest) maxOf(now, (was?.changedAt ?: 0) + 1) else r.changedAt,
+                    notedAt = if (noted) maxOf(now, (was?.notedAt ?: 0) + 1) else r.notedAt,
+                )
             },
             tasks = after.tasks.map { t ->
-                val was = old[t.id] ?: return@map t.copy(changedAt = now, tickedAt = now)
+                val was = old[t.id] ?: return@map t.copy(changedAt = now, tickedAt = now, notedAt = if (t.note.isEmpty() && t.steps.isEmpty()) 0 else now)
                 t.copy(
-                    changedAt = if (t.copy(done = was.done) != was) maxOf(now, was.changedAt + 1) else was.changedAt,
+                    changedAt = if (t.copy(done = was.done, note = was.note, steps = was.steps) != was) maxOf(now, was.changedAt + 1) else was.changedAt,
                     tickedAt = if (t.done != was.done) maxOf(now, was.tickedAt + 1) else was.tickedAt,
+                    notedAt = if (t.note != was.note || t.steps != was.steps) maxOf(now, was.notedAt + 1) else was.notedAt,
                 )
             },
             gone = after.gone + (old.keys - left).associateWith { now },
@@ -341,6 +382,7 @@ object TaskStore {
                 widgetOpacity = it.optInt("widgetOpacity", plain.widgetOpacity),
                 dismissedUpdate = it.optString("dismissedUpdate"),
                 eveningNudge = it.optInt("eveningNudge").coerceIn(0, 23),
+                quickKeys = it.optInt("quickKeys"),
             )
         } ?: Settings()
         val gone = json.optJSONObject("gone")?.let { g -> g.keys().asSequence().associate { it.toLong() to g.getLong(it) } } ?: emptyMap()
@@ -367,6 +409,9 @@ object TaskStore {
                     put("changedAt", t.changedAt); put("tickedAt", t.tickedAt)
                     if (t.time >= 0) put("time", t.time)
                     if (t.rank > 0) put("rank", t.rank)
+                    if (t.note.isNotEmpty()) put("note", t.note)
+                    if (t.steps.isNotEmpty()) put("steps", JSONArray(t.steps.map { JSONObject().put("text", it.text).put("done", it.done) }))
+                    if (t.notedAt > 0) put("notedAt", t.notedAt)
                 })
             }
         })
@@ -392,6 +437,7 @@ object TaskStore {
             put("widgetOpacity", s.settings.widgetOpacity)
             put("dismissedUpdate", s.settings.dismissedUpdate)
             put("eveningNudge", s.settings.eveningNudge)
+            put("quickKeys", s.settings.quickKeys)
         })
         s.focus?.let { f ->
             put("focus", JSONObject().apply {

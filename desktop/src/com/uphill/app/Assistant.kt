@@ -1,7 +1,9 @@
 package com.uphill.app
 
 import com.uphill.app.data.AppState
+import com.uphill.app.data.MAX_STEPS
 import com.uphill.app.data.Repeat
+import com.uphill.app.data.Step
 import com.uphill.app.data.Task
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.Weight
@@ -41,6 +43,9 @@ object AssistantTools {
     private val repeat = JSONObject().put("type", "array").put("items", JSONObject().put("type", "string").put("enum", JSONArray(DAYS.keys.toList())))
         .put("description", "The weekdays it comes back on. An empty list stops it repeating.")
     private val title = text("A short name.")
+    private val note = text("Anything worth keeping with it. Empty for none.")
+    private val steps = JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")).put("maxItems", MAX_STEPS)
+        .put("description", "Small parts of the task, in order, each a few words. Replaces the ones there; those with the same text stay ticked.")
 
     private fun tool(name: String, description: String, required: List<String>, readOnly: Boolean, destructive: Boolean, vararg properties: Pair<String, JSONObject>) = JSONObject()
         .put("name", name).put("description", description)
@@ -52,11 +57,11 @@ object AssistantTools {
         tool("get_history", "Finished days, streaks and focus time in Uphill.", emptyList(), true, false,
             "days" to JSONObject().put("type", "integer").put("description", "How many days to look back, 30 if left out.")),
         tool("add_task", "Adds a task to a day. Fails if that day is full: the user limits how many tasks a day holds.", listOf("title"), false, false,
-            "title" to title, "weight" to weight, "day" to day, "remind_at" to time, "repeat_on" to repeat),
-        tool("update_task", "Changes only what is given: a task's name, weight, day, reminder or repeating.", listOf("id"), false, false,
-            "id" to id, "title" to title, "weight" to weight, "day" to day, "remind_at" to time, "repeat_on" to repeat),
-        tool("set_done", "Marks one of today's tasks as done, or as not done.", listOf("id", "done"), false, false,
-            "id" to id, "done" to JSONObject().put("type", "boolean")),
+            "title" to title, "weight" to weight, "day" to day, "remind_at" to time, "repeat_on" to repeat, "note" to note, "steps" to steps),
+        tool("update_task", "Changes only what is given: a task's name, weight, day, reminder, repeating, note or steps.", listOf("id"), false, false,
+            "id" to id, "title" to title, "weight" to weight, "day" to day, "remind_at" to time, "repeat_on" to repeat, "note" to note, "steps" to steps),
+        tool("set_done", "Marks one of today's tasks, or one of its steps, as done or as not done.", listOf("id", "done"), false, false,
+            "id" to id, "done" to JSONObject().put("type", "boolean"), "step" to JSONObject().put("type", "integer").put("description", "Which step, counting from 1. The whole task if left out.")),
         tool("delete_task", "Deletes a task for good. For one that repeats, this skips only that day.", listOf("id"), false, true, "id" to id),
     ))
 
@@ -70,7 +75,11 @@ object AssistantTools {
             val task = find(args)
             val done = args.opt("done") as? Boolean ?: throw Refused("done must be true or false.")
             if (task.date != "${TaskStore.today()}") throw Refused("Only today's tasks can be ticked, and this one is for ${task.date}.")
-            if (task.done != done) TaskStore.toggle(task.id)
+            if (args.has("step")) {
+                val step = args.optInt("step") - 1
+                if (step !in task.steps.indices) throw Refused("That task has ${task.steps.size} steps.")
+                if (task.steps[step].done != done) TaskStore.tickStep(task.id, step)
+            } else if (task.done != done) TaskStore.toggle(task.id)
             day(TaskStore.today())
         }
         "delete_task" -> {
@@ -90,10 +99,12 @@ object AssistantTools {
         val weight = readWeight(args) ?: Weight.MEDIUM
         val time = readTime(args)
         val repeat = readRepeat(args)
+        val steps = readSteps(args)
         val before = TaskStore.state.value.tasks.mapTo(HashSet()) { it.id }
         if (!TaskStore.add(title, weight, day)) throw Refused("That day already has ${TaskStore.state.value.settings.dailyCap} tasks, the most the user wants in one day.")
         val task = TaskStore.state.value.tasks.first { it.id !in before && it.title == title && it.date == "$day" }
         if (time != null && time >= 0) TaskStore.setTime(task.id, time)
+        setDetails(task.id, args, steps)
         if (repeat != null && repeat != 0) TaskStore.setRepeat(task.id, repeat)
         return day(day)
     }
@@ -105,6 +116,7 @@ object AssistantTools {
         val weight = readWeight(args)
         val time = readTime(args)
         val repeat = readRepeat(args)
+        val steps = readSteps(args)
         val day = readDay(args)?.takeIf { "$it" != task.date }
         val state = TaskStore.state.value
         if (day != null) {
@@ -116,6 +128,7 @@ object AssistantTools {
         title?.let { TaskStore.setTitle(task.id, it) }
         weight?.let { TaskStore.setWeight(task.id, it) }
         time?.let { TaskStore.setTime(task.id, it) }
+        setDetails(task.id, args, steps)
         day?.let { TaskStore.move(task.id, it) }
         when {
             repeat == null -> {}
@@ -123,6 +136,17 @@ object AssistantTools {
             else -> TaskStore.stopRepeat(task.id)
         }
         return day(day ?: LocalDate.parse(task.date))
+    }
+
+    private fun readSteps(args: JSONObject): List<String>? = args.opt("steps")?.let { given ->
+        val list = (given as? JSONArray ?: throw Refused("steps is a list of short texts.")).map { "$it" }
+        if (list.size > MAX_STEPS) throw Refused("A task has at most $MAX_STEPS steps.")
+        list
+    }
+
+    private fun setDetails(id: Long, args: JSONObject, steps: List<String>?) {
+        if (args.has("note")) TaskStore.setNote(id, args.optString("note"))
+        if (steps != null) TaskStore.setSteps(id) { old -> steps.map { text -> Step(text, old.any { it.done && it.text == text.trim() }) } }
     }
 
     private fun day(day: LocalDate): JSONObject {
@@ -136,6 +160,8 @@ object AssistantTools {
 
     private fun describe(state: AppState, task: Task) = JSONObject().put("id", "${task.id}").put("title", task.title).put("weight", task.weight.name.lowercase()).put("done", task.done).apply {
         if (task.time >= 0) put("remind_at", timeText(task.time))
+        if (task.note.isNotEmpty()) put("note", task.note)
+        if (task.steps.isNotEmpty()) put("steps", JSONArray(task.steps.map { JSONObject().put("text", it.text).put("done", it.done) }))
         val days = state.repeatOf(task)?.days ?: 0
         if (days != 0) put("repeat_on", JSONArray(DAYS.filterValues { days and (1 shl it.ordinal) != 0 }.keys.toList()))
     }

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.MenuBar
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
@@ -30,7 +31,9 @@ import androidx.compose.ui.window.application
 import com.uphill.app.data.AppState
 import com.uphill.app.data.Sync
 import com.uphill.app.data.TaskStore
+import com.uphill.app.platform.HotKey
 import com.uphill.app.platform.IS_MAC
+import com.uphill.app.platform.WindowsDesktop
 import com.uphill.app.platform.prepareGoogle
 import com.uphill.app.platform.prepareUpdates
 import com.uphill.app.ui.App
@@ -61,6 +64,7 @@ fun main(args: Array<String>) {
     folder.mkdirs()
     // Two copies would overwrite each other's tasks. The lock is held until the process ends.
     if (lock(folder) == null) {
+        if (askToShow(folder)) exitProcess(0)
         JOptionPane.showMessageDialog(null, "Uphill is already open.", "Uphill", JOptionPane.INFORMATION_MESSAGE)
         exitProcess(0)
     }
@@ -84,21 +88,56 @@ fun main(args: Array<String>) {
         val state by TaskStore.state.collectAsState()
         val navigator = remember { Navigator() }
         val windowState = remember { placement.load() }
-        var open by remember { mutableStateOf(true) }
-        val wallpaper = IS_MAC && state.settings.desktopWallpaper
+        val wallpaper = state.settings.desktopWallpaper
+        /** Whether it goes on without its window. */
+        val stays = wallpaper || state.settings.quickKeys != 0
+        var open by remember { mutableStateOf(!(stays && "--background" in args)) }
+        var quickAdd by remember { mutableStateOf(false) }
+        var keysTaken by remember { mutableStateOf(false) }
 
+        var shows by remember { mutableStateOf(0) }
         fun show() {
             open = true
+            shows++
             windowState.isMinimized = false
         }
         fun close() {
             placement.save(windowState)
-            // The wallpaper lives in this process, so closing the window must not end it.
-            if (wallpaper) open = false else exitApplication()
+            // The wallpaper and the keys live in this process, so closing the window must not end it.
+            if (stays) open = false else exitApplication()
         }
 
         LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AssistantLink(folder).watch() } }
         remember { prepareUpdates(folder) { close(); exitApplication() } }
+        LaunchedEffect(Unit) {
+            while (true) {
+                if (withContext(Dispatchers.IO) { showRequest(folder).delete() }) show()
+                delay(300)
+            }
+        }
+        LaunchedEffect(state.settings.quickKeys) {
+            keysTaken = !withContext(Dispatchers.IO) { HotKey.use(state.settings.quickKeys) { quickAdd = !quickAdd } }
+        }
+        if (quickAdd) QuickAddWindow(state) { quickAdd = false }
+        if (wallpaper) DesktopWallpaper()
+        // The open window ends focus sessions itself; without it, something still has to.
+        LaunchedEffect(open) {
+            while (!open) {
+                TaskStore.settle()
+                delay(1_000)
+            }
+        }
+        if (!IS_MAC && stays) {
+            Tray(painterResource("icon.png"), tooltip = "Uphill", onAction = ::show) {
+                Item("Open Uphill", onClick = ::show)
+                Item("New task") { quickAdd = true }
+                Separator()
+                Item("Quit") {
+                    placement.save(windowState)
+                    exitApplication()
+                }
+            }
+        }
 
         if (IS_MAC) {
             LaunchedEffect(Unit) {
@@ -125,17 +164,9 @@ fun main(args: Array<String>) {
                     response.performQuit()
                 }
             }
-            if (wallpaper) DesktopWallpaper()
             val lockScreen = remember { LockScreen(folder) }
             val onLockScreen = wallpaper && state.settings.lockScreen
             LaunchedEffect(onLockScreen) { withContext(Dispatchers.IO) { lockScreen.run(onLockScreen) } }
-            // The open window ends focus sessions itself; without it, something still has to.
-            LaunchedEffect(open) {
-                while (!open) {
-                    TaskStore.settle()
-                    delay(1_000)
-                }
-            }
         }
 
         Window(
@@ -156,6 +187,13 @@ fun main(args: Array<String>) {
                 }
             }
             LaunchedEffect(open) { if (open) window.toFront() }
+            // Asked for while it may be open behind other apps.
+            LaunchedEffect(shows) {
+                if (shows == 0) return@LaunchedEffect
+                while (!window.isShowing) delay(10)
+                if (IS_MAC) runCatching { Desktop.getDesktop().requestForeground(false) } else WindowsDesktop.bringForward(window)
+                window.toFront()
+            }
             LaunchedEffect(open, windowState.isMinimized) { Sync.shown(open && !windowState.isMinimized) }
             val focused = LocalWindowInfo.current.isWindowFocused
             LaunchedEffect(focused) { if (focused) Sync.returned() }
@@ -166,9 +204,8 @@ fun main(args: Array<String>) {
                     navigator = navigator,
                     topInset = if (IS_MAC) 28.dp else 0.dp,
                     settingsExtras = {
-                        if (IS_MAC) {
-                            WallpaperSettings(wallpaper, state.settings.lockScreen)
-                        }
+                        WallpaperSettings(wallpaper, state.settings.lockScreen)
+                        QuickAddSettings(state.settings.quickKeys, keysTaken)
                         AssistantSettings()
                     },
                     widgetSettings = { if (IS_MAC) MacWidgetSettings(state) },
@@ -261,6 +298,21 @@ private fun lock(folder: File): FileLock? {
         if (held != null) break
     }
     return held
+}
+
+private fun showRequest(folder: File) = File(folder, "show-request")
+
+/** Has the Uphill that is already running open its window. False if it doesn't answer. */
+private fun askToShow(folder: File): Boolean {
+    if (!IS_MAC) WindowsDesktop.letOthersForward()
+    val request = showRequest(folder)
+    runCatching { request.writeText("") }
+    repeat(30) {
+        if (!request.exists()) return true
+        Thread.sleep(100)
+    }
+    request.delete()
+    return false
 }
 
 /** Where each system keeps app data. UPHILL_DATA overrides it, for testing without touching real tasks. */

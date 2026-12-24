@@ -1,0 +1,43 @@
+# Uses the desktop app as a person would, on both kinds of Windows desktop and a Mac, before anything reaches main:
+# push to a branch whose name starts with check-.
+name: Desktop check
+
+on:
+  push:
+    branches: ["check-**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-configuration-cache --continue :desktop:createDistributable :desktop:test
+      - name: Use it like a person would
+        if: always() && runner.os == 'Windows'
+        shell: pwsh
+        run: desktop\test\windows.ps1 desktop\build\compose\binaries\main\app\Uphill\Uphill.exe
+      - name: Use it on a Mac
+        if: always() && runner.os == 'macOS'
+        run: desktop/test/mac.sh "$PWD/desktop/build/compose/binaries/main/app/Uphill.app"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-${{ matrix.os }}
+          path: |
+            desktop/build/*.png
+            desktop/build/reports/tests
+            desktop/build/test-results/test

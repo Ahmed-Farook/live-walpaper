@@ -24,7 +24,7 @@ internal data class SyncDoc(
     /** The same content always gives the same text, so unchanged files are easy to spot. */
     fun encode(): String {
         val tasks = tasks.sortedBy { it.id }.joinToString(",") { t ->
-            """{"id":${t.id},"title":${JSONObject.quote(t.title)},"weight":${t.weight.units},"date":"${t.date}","done":${t.done},"changedAt":${t.changedAt},"tickedAt":${t.tickedAt}${timeField(t.time)}${if (t.rank > 0) ",\"rank\":${t.rank}" else ""}}"""
+            """{"id":${t.id},"title":${JSONObject.quote(t.title)},"weight":${t.weight.units},"date":"${t.date}","done":${t.done},"changedAt":${t.changedAt},"tickedAt":${t.tickedAt}${timeField(t.time)}${if (t.rank > 0) ",\"rank\":${t.rank}" else ""}${noteFields(t.note, t.steps, t.notedAt)}}"""
         }
         val gone = gone.toSortedMap().entries.joinToString(",") { "\"${it.key}\":${it.value}" }
         val summits = JSONArray(summits.sorted())
@@ -76,11 +76,14 @@ internal fun readTask(t: JSONObject) = Task(
     tickedAt = t.optLong("tickedAt"),
     time = t.optInt("time", -1),
     rank = t.optLong("rank"),
+    note = t.optString("note"),
+    steps = readSteps(t),
+    notedAt = t.optLong("notedAt"),
 )
 
 /**
- * Brings in what another device knows. The later change wins, for a tick and for the rest of a task
- * separately, and a deleted task stays deleted. The order devices are heard in makes no difference,
+ * Brings in what another device knows. The later change wins, for a tick, for the note and steps, and for
+ * the rest of a task separately, and a deleted task stays deleted. The order devices are heard in makes no difference,
  * and hearing the same thing twice changes nothing.
  */
 internal fun AppState.merge(other: SyncDoc): AppState {
@@ -93,7 +96,8 @@ internal fun AppState.merge(other: SyncDoc): AppState {
         if (a == null || b == null) a ?: b!! else {
             val rest = maxOf(a, b, compareBy({ it.changedAt }, { it.date }, { it.weight }, { it.time }, { it.rank }, { it.title }))
             val tick = maxOf(a, b, compareBy({ it.tickedAt }, { it.done }))
-            rest.copy(done = tick.done, tickedAt = tick.tickedAt)
+            val more = maxOf(a, b, compareBy({ it.notedAt }, { it.note }, { stepsKey(it.steps) }))
+            rest.copy(done = tick.done, tickedAt = tick.tickedAt, note = more.note, steps = more.steps, notedAt = more.notedAt)
         }
     }
     val unfinished = merged.filter { !it.done }.map { it.date }.toSet()
@@ -106,7 +110,9 @@ internal fun AppState.merge(other: SyncDoc): AppState {
         settings = if (theirSettings) settings.copy(light = other.light, dailyCap = other.dailyCap, scene = other.scene ?: settings.scene) else settings,
         settingsAt = maxOf(settingsAt, other.settingsAt),
         repeats = (repeats + other.repeats).groupBy { it.id }.toSortedMap().values.map { same ->
+            val more = same.maxWith(compareBy({ it.notedAt }, { it.note }, { stepsKey(it.steps) }))
             same.maxWith(compareBy({ it.changedAt }, { it.days }, { it.weight }, { it.from }, { it.time }, { it.title }))
+                .copy(note = more.note, steps = more.steps, notedAt = more.notedAt)
         },
         focused = (focused.keys + other.focused.keys).associateWith { maxOf(focused[it] ?: 0, other.focused[it] ?: 0) },
         // A task finished or deleted elsewhere needs no more focus here.

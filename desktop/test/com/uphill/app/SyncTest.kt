@@ -15,6 +15,7 @@ import com.uphill.app.data.Drive
 import com.uphill.app.data.FocusSession
 import com.uphill.app.data.LightMode
 import com.uphill.app.data.SignInNeeded
+import com.uphill.app.data.Step
 import com.uphill.app.data.SyncDoc
 import com.uphill.app.data.SyncProblem
 import com.uphill.app.data.SyncState
@@ -67,13 +68,15 @@ class SyncTest {
         repeat(40) {
             val i = random.nextInt(3)
             val some = devices[i].tasks.randomOrNull(random)
-            devices[i] = when (random.nextInt(8)) {
+            devices[i] = when (random.nextInt(10)) {
                 0, 1 -> devices[i].change { it.copy(tasks = it.tasks + task(++id)) }
                 2 -> if (some == null) devices[i] else devices[i].tick(some.id)
                 3 -> if (some == null) devices[i] else devices[i].drop(some.id)
                 4 -> devices[i].change { s -> s.copy(tasks = s.tasks.map { if (it.id == some?.id) it.copy(weight = Weight.entries.random(random), date = "2026-01-0${random.nextInt(3, 9)}") else it }) }
                 5 -> devices[i].change { it.copy(settings = it.settings.copy(light = LightMode.entries.random(random), dailyCap = random.nextInt(1, 20))) }
                 6 -> devices[i].merge(devices[random.nextInt(3)].doc()).also { old += it.doc() }
+                7 -> devices[i].change { s -> s.copy(tasks = s.tasks.map { if (it.id == some?.id) it.copy(note = "\u201C${random.nextInt(9)}\"\n") else it }) }
+                8 -> devices[i].change { s -> s.copy(tasks = s.tasks.map { if (it.id == some?.id) it.copy(steps = List(random.nextInt(4)) { n -> Step("$n", random.nextBoolean()) }) else it }) }
                 else -> old.randomOrNull(random)?.let { devices[i].merge(it) } ?: devices[i]
             }
         }

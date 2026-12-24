@@ -48,7 +48,7 @@ struct Entry: TimelineEntry {
 
     static let sample = Entry(sample: [
         .init(id: 2, title: "Write the report", weight: 2, done: false),
-        .init(id: 1, title: "Morning walk", weight: 2, done: true),
+        .init(id: 1, title: "Morning walk", weight: 2, done: true, share: 1),
     ])
 }
 
@@ -98,14 +98,14 @@ struct TasksView: View {
     var body: some View {
         let colors = Palette(entry.colors)
         let total = entry.tasks.reduce(0) { $0 + $1.weight }
-        let done = entry.tasks.filter(\.done).reduce(0) { $0 + $1.weight }
+        let done = entry.tasks.reduce(0) { $0 + Double($1.weight) * $1.share }
         let fits = entry.tasks.count <= rows
         let shown = fits ? entry.tasks : Array(entry.tasks.prefix(rows - 1))
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(family == .systemSmall ? "Today" : "Today's climb").foregroundStyle(colors.text)
                 Spacer(minLength: 4)
-                if total > 0 { Text("\(Int((100 * Double(done) / Double(total)).rounded()))%").foregroundStyle(colors.circle).widgetAccentable() }
+                if total > 0 { Text("\(Int((100 * done / Double(total)).rounded()))%").foregroundStyle(colors.circle).widgetAccentable() }
                 // A small widget can't hold links of its own; a click beside its tasks does the same.
                 if family == .systemSmall { plus(colors) } else { Link(destination: TaskFile.link("add")) { plus(colors) } }
             }

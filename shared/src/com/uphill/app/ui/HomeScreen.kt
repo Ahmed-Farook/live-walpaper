@@ -1,7 +1,6 @@
 package com.uphill.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,12 +37,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,12 +49,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,13 +65,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.uphill.app.data.AppState
+import com.uphill.app.data.Plan
 import com.uphill.app.data.Repeat
 import com.uphill.app.data.Task
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.Weight
+import com.uphill.app.data.dayName
+import com.uphill.app.data.describe
+import com.uphill.app.data.readPlan
 import com.uphill.app.data.repeatOf
 import com.uphill.app.data.timeText
 import com.uphill.app.platform.rememberFeedback
+import com.uphill.app.platform.rememberNotifications
 import com.uphill.app.scene.SceneModel
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -85,7 +87,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-/** Today's tasks, or tomorrow's. The scene is always today's. [showScene] is false when the scene has its own pane beside this one. */
+/** Today's tasks, tomorrow's, or those of later days. The scene is always today's. [showScene] is false when the scene has its own pane beside this one. */
 @Composable
 fun HomeScreen(
     state: AppState,
@@ -96,10 +98,11 @@ fun HomeScreen(
     addFocus: FocusRequester,
     onFocus: (Long) -> Unit,
 ) {
-    val planning = navigator.tomorrow
+    val planning = navigator.list == LIST_TOMORROW
+    val later = navigator.list == LIST_LATER
     val tomorrow = today.plusDays(1)
-    val day = if (planning) tomorrow else today
-    val tasks = state.listOn(day)
+    val day = today.plusDays(navigator.list.toLong())
+    val tasks = if (later) state.later(tomorrow) else state.listOn(day)
     var opened by remember(day) { mutableStateOf<Long?>(null) }
     val leftovers = state.leftovers(today)
     val target = SceneModel.target(state)
@@ -134,7 +137,7 @@ fun HomeScreen(
             item { VSpace(14.dp) }
         }
 
-        if (leftovers.isNotEmpty() && !planning) {
+        if (leftovers.isNotEmpty() && navigator.list == LIST_TODAY) {
             item {
                 Column(
                     Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).fillMaxWidth()
@@ -151,19 +154,21 @@ fun HomeScreen(
             }
         }
 
-        item { DaySwitch(planning, "${tasks.size} of $cap") { navigator.tomorrow = it } }
+        item { DaySwitch(navigator.list, if (later) "" else if (M.desktop) "${tasks.size} of $cap" else "${tasks.size}/$cap") { navigator.list = it } }
 
         if (tasks.isEmpty()) {
             item {
                 Text(
-                    if (planning) "What should tomorrow start with? Add up to $cap." else "What would make today a good day? Add up to $cap.",
+                    if (later) "Nothing planned further ahead. Type a task with its day, like \u201CDentist Friday 10am\u201D."
+                    else if (planning) "What should tomorrow start with? Add up to $cap." else "What would make today a good day? Add up to $cap.",
                     style = Type.caption, color = P.textSecondary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
         }
         items(shown, key = { it.id }) { task ->
-            val unfinished = shown.filter { !it.done }.map { it.id }
+            // The tasks of later days belong to different ones, so they keep to those.
+            val unfinished = if (later) emptyList() else shown.filter { !it.done }.map { it.id }
             val dragged = sorter.dragged == task.id
             // A ticked task slides down to the finished ones instead of jumping there.
             Column(
@@ -171,22 +176,27 @@ fun HomeScreen(
                     .then(if (task.done || unfinished.size < 2 || opened == task.id) Modifier else Modifier.sortable(sorter, task.id, unfinished) { opened = null }),
             ) {
                 val open = opened == task.id
+                if (later && shown.firstOrNull { it.date == task.date }?.id == task.id) {
+                    Text(dayName(LocalDate.parse(task.date), today), style = Type.label, color = P.textSecondary, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 2.dp))
+                }
                 TaskRow(
-                    task, state.repeatOf(task)?.days ?: 0, focusing = state.focus?.taskId == task.id, planned = planning, open = open,
+                    task, state.repeatOf(task)?.days ?: 0, focusing = state.focus?.taskId == task.id, planned = day != today, open = open,
                     onFocus = { onFocus(task.id) }, onOpen = { opened = if (open) null else task.id },
                 )
+                AnimatedVisibility(task.steps.isNotEmpty() && !task.done && !open) { StepLines(task, planned = day != today) }
                 AnimatedVisibility(open) {
-                    val other = if (planning) today else tomorrow
-                    TaskOptions(task, state.repeatOf(task)?.days ?: 0, planning, canMove = state.tasksOn(other).size < cap) { TaskStore.move(task.id, other) }
+                    val other = if (day != today) today else tomorrow
+                    TaskOptions(task, state.repeatOf(task)?.days ?: 0, navigator.list, canMove = state.tasksOn(other).size < cap) { TaskStore.move(task.id, other) }
                 }
                 Divider(start = M.textStart)
             }
         }
         item {
-            if (tasks.size < cap) AddTask(
+            if (later || tasks.size < cap) AddTask(
                 addFocus, day,
-                hint = if (tasks.isEmpty()) null else if (M.desktop) "Drag a task to reorder it. To rename, repeat or move it, point at it and click \u22EF."
-                else "Hold a task and drag to reorder it. Tap \u22EF to rename, repeat or move it.",
+                hint = if (later) "Say when, like \u201CFriday 10am\u201D or \u201CMarch 3\u201D."
+                else if (tasks.isEmpty()) null else if (M.desktop) "Drag a task to reorder it. For notes, steps, repeating and more, point at it and click \u22EF."
+                else "Hold a task and drag to reorder it. Tap \u22EF for notes, steps, repeating and more.",
             )
             else Text(
                 if (planning) "Tomorrow's hill is full." else "Today's hill is full. Finish these first.",
@@ -198,30 +208,33 @@ fun HomeScreen(
     }
 }
 
-/** Today or tomorrow, as two words where a section's title would be. */
+/** Today, tomorrow or later, as words where a section's title would be. */
 @Composable
-private fun DaySwitch(tomorrow: Boolean, count: String, onSelect: (Boolean) -> Unit) {
+private fun DaySwitch(selected: Int, count: String, onSelect: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        listOf(false to "Today", true to "Tomorrow").forEach { (value, label) ->
-            val on = value == tomorrow
+        listOf("Today", "Tomorrow", "Later").forEachIndexed { value, label ->
+            val on = value == selected
             Text(
                 label,
                 style = Type.title,
                 color = if (on) P.text else P.textTertiary,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .selectable(on, role = Role.Tab) { onSelect(value) }
-                    .padding(horizontal = 12.dp, vertical = if (M.desktop) 6.dp else 10.dp),
+                    .padding(start = 12.dp, end = if (M.desktop) 12.dp else 8.dp, top = if (M.desktop) 6.dp else 10.dp, bottom = if (M.desktop) 6.dp else 10.dp),
             )
         }
         Box(Modifier.weight(1f))
-        Text(count, style = Type.caption, color = P.textSecondary)
+        Text(count, style = Type.caption, color = P.textSecondary, maxLines = 1)
     }
 }
 
 /** What can be done with a task besides ticking it, unfolded below its row. */
 @Composable
-private fun TaskOptions(task: Task, days: Int, planned: Boolean, canMove: Boolean, onMove: () -> Unit) {
+private fun TaskOptions(task: Task, days: Int, list: Int, canMove: Boolean, onMove: () -> Unit) {
+    val planned = list != LIST_TODAY
     // On a phone it opens largely below the edge; once unfolded, the list moves up to show all of it.
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(Unit) {
@@ -233,7 +246,12 @@ private fun TaskOptions(task: Task, days: Int, planned: Boolean, canMove: Boolea
             .clip(RoundedCornerShape(16.dp)).background(P.surface).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        TitleField(task)
+        EditField(
+            task.title, "Task name", Type.body.copy(fontWeight = FontWeight.Bold),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(M.corner)).background(P.surfaceStrong).padding(horizontal = 14.dp, vertical = if (M.desktop) 10.dp else 13.dp),
+            needed = true,
+        ) { TaskStore.setTitle(task.id, it) }
+        NoteAndSteps(task)
         if (!task.done) Segmented(Weight.entries, task.weight, { it.label }, { TaskStore.setWeight(task.id, it) })
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Repeat", style = Type.body, color = P.text, modifier = Modifier.weight(1f))
@@ -261,7 +279,7 @@ private fun TaskOptions(task: Task, days: Int, planned: Boolean, canMove: Boolea
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (days != 0) {
-                if (!task.done) PillButton(if (planned) "Skip tomorrow" else "Skip today", primary = false) { TaskStore.delete(task.id) }
+                if (!task.done) PillButton(when (list) { LIST_TODAY -> "Skip today"; LIST_TOMORROW -> "Skip tomorrow"; else -> "Skip this day" }, primary = false) { TaskStore.delete(task.id) }
                 PillButton("Stop repeating", primary = false) { TaskStore.stopRepeat(task.id) }
             } else {
                 if (!task.done && canMove) PillButton(if (planned) "Move to today" else "Move to tomorrow", primary = false, onClick = onMove)
@@ -269,28 +287,6 @@ private fun TaskOptions(task: Task, days: Int, planned: Boolean, canMove: Boolea
             }
         }
     }
-}
-
-/** The task's name, to change. It counts once the field is left, by pressing Enter or closing the options. */
-@Composable
-private fun TitleField(task: Task) {
-    var title by remember(task.title) { mutableStateOf(task.title) }
-    val focusManager = LocalFocusManager.current
-    val latest by rememberUpdatedState(title)
-    DisposableEffect(task.id) { onDispose { TaskStore.setTitle(task.id, latest) } }
-    BasicTextField(
-        value = title,
-        onValueChange = { title = it },
-        singleLine = true,
-        textStyle = Type.body.copy(color = P.text, fontWeight = FontWeight.Bold),
-        cursorBrush = SolidColor(P.text),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(M.corner)).background(P.surfaceStrong)
-            .padding(horizontal = 14.dp, vertical = if (M.desktop) 10.dp else 13.dp)
-            .semantics { contentDescription = "Task name" }
-            .onFocusChanged { if (!it.isFocused) if (title.isBlank()) title = task.title else TaskStore.setTitle(task.id, title) },
-    )
 }
 
 /** Today's climb in large type over the foot of a full-height scene. */
@@ -339,15 +335,14 @@ private fun headline(total: Int, done: Int, progress: Float): String = when {
     else -> "${(progress * 100).roundToInt()}% up · $done of $total done"
 }
 
-/** One segment per task, as wide as its weight; the finished ones come first and are filled. */
+/** One segment per task, as wide as its weight and filled as far as it is done; the finished ones come first. */
 @Composable
 private fun ProgressSegments(tasks: List<Task>, modifier: Modifier) {
     Row(modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         tasks.sortedByDescending { it.done }.forEach { t ->
-            Box(
-                Modifier.weight(t.weight.units.toFloat()).height(6.dp).clip(RoundedCornerShape(3.dp))
-                    .background(animateColorAsState(if (t.done) P.accent else P.surfaceStrong, tween(350)).value),
-            )
+            Box(Modifier.weight(t.weight.units.toFloat()).height(6.dp).clip(RoundedCornerShape(3.dp)).background(P.surfaceStrong)) {
+                Box(Modifier.fillMaxWidth(animateFloatAsState(t.share, tween(350)).value).height(6.dp).background(P.accent))
+            }
         }
     }
 }
@@ -395,6 +390,7 @@ private fun TaskRow(task: Task, days: Int, focusing: Boolean, planned: Boolean, 
                         task.weight.label,
                         Repeat.describe(days).takeIf { days != 0 },
                         timeText(task.time).takeIf { task.time >= 0 && !task.done },
+                        "${task.steps.count { it.done }} of ${task.steps.size} ${if (task.steps.size == 1) "step" else "steps"}".takeIf { task.steps.isNotEmpty() },
                     ).joinToString(" \u00B7 ")
                 },
                 style = Type.caption,
@@ -402,6 +398,9 @@ private fun TaskRow(task: Task, days: Int, focusing: Boolean, planned: Boolean, 
                 modifier = Modifier.clickable(enabled = !task.done && !focusing) {
                     TaskStore.setWeight(task.id, Weight.entries[(task.weight.ordinal + 1) % Weight.entries.size])
                 },
+            )
+            if (task.note.isNotEmpty() && !task.done && !open) Text(
+                task.note.lineSequence().joinToString(" "), style = Type.caption, color = P.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         if (!task.done && !planned) {
@@ -417,58 +416,96 @@ private fun TaskRow(task: Task, days: Int, focusing: Boolean, planned: Boolean, 
 
 /**
  * One grey bar, like Uber's "Where to?" box: type the task, tap the weight pill to change how heavy
- * it is, and the round button adds it. Everything stays on one line above the keyboard.
+ * it is, and the round button adds it. A day or time typed along with it is understood, and shown
+ * below before it counts. [day] is the open list's.
  */
 @Composable
 internal fun AddTask(focus: FocusRequester, day: LocalDate = TaskStore.today(), hint: String? = null, onAdded: () -> Unit = {}) {
+    val state by TaskStore.state.collectAsState()
+    val notifications = rememberNotifications()
     var title by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf(Weight.MEDIUM) }
+    /** The user wants the line as it is, whatever it may seem to say. */
+    var asTyped by remember { mutableStateOf(false) }
+    var added by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(added) {
+        delay(5_000)
+        added = null
+    }
+    val today = TaskStore.today()
+    val understood = if (title.isBlank()) null else readPlan(title, day)
+    val plan = understood?.takeUnless { asTyped } ?: Plan(title.trim(), day)
+    val full = title.isNotBlank() && state.tasksOn(plan.day).size >= state.settings.dailyCap
     fun submit() {
-        if (TaskStore.add(title, weight, day)) {
-            title = ""
-            onAdded()
-        }
+        // Read again: the clock may have moved on since the last key.
+        val now = if (asTyped) plan else readPlan(title, day) ?: plan
+        if (!TaskStore.add(now.title, weight, now.day, now.time, now.days)) return
+        if (now.time >= 0 && !notifications.allowed) notifications.ask()
+        added = if (now.day == day) null else "Added for ${dayName(now.day, today).replaceFirstChar { if (now.day <= today.plusDays(1)) it.lowercase() else "$it" }}."
+        title = ""
+        asTyped = false
+        onAdded()
     }
-    Row(
-        Modifier.padding(horizontal = 16.dp).padding(top = 14.dp).fillMaxWidth().height(M.field)
-            .clip(RoundedCornerShape(M.corner + 2.dp)).background(P.surface).padding(start = if (M.desktop) 12.dp else 16.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Add, null, tint = if (M.desktop) P.textSecondary else P.text, modifier = Modifier.size(if (M.desktop) 18.dp else 22.dp))
-        BasicTextField(
-            value = title,
-            onValueChange = { title = it.take(80) },
-            singleLine = true,
-            textStyle = Type.body.copy(color = P.text),
-            cursorBrush = SolidColor(P.text),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).focusRequester(focus),
-            decorationBox = { field ->
-                Box {
-                    if (title.isEmpty()) Text("Add a task", style = Type.body, color = P.textSecondary)
-                    field()
-                }
-            },
-        )
-        Text(
-            weight.label,
-            style = Type.label,
-            color = P.text,
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(if (P.dark) P.surfaceStrong else Color.White)
-                .clickable { weight = Weight.entries[(weight.ordinal + 1) % Weight.entries.size] }
-                .padding(horizontal = 12.dp, vertical = if (M.desktop) 5.dp else 8.dp),
-        )
-        Box(Modifier.padding(start = 8.dp)) {
-            IconBadge(Icons.Add, filled = title.isNotBlank(), size = M.fieldButton, description = "Add task", onClick = { submit() })
+    // The keyboard only leaves room for the line itself; what was understood has to be seen too.
+    val whole = remember { BringIntoViewRequester() }
+    LaunchedEffect(understood != null, full) { if (title.isNotBlank()) whole.bringIntoView() }
+    Column(Modifier.bringIntoViewRequester(whole)) {
+        Row(
+            Modifier.padding(horizontal = 16.dp).padding(top = 14.dp).fillMaxWidth().height(M.field)
+                .clip(RoundedCornerShape(M.corner + 2.dp)).background(P.surface).padding(start = if (M.desktop) 12.dp else 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // On a phone the line needs the room.
+            if (M.desktop || title.isEmpty()) Icon(Icons.Add, null, tint = if (M.desktop) P.textSecondary else P.text, modifier = Modifier.size(if (M.desktop) 18.dp else 22.dp))
+            BasicTextField(
+                value = title,
+                onValueChange = {
+                    title = it.take(120)
+                    if (it.isBlank()) asTyped = false
+                },
+                singleLine = true,
+                textStyle = Type.body.copy(color = P.text),
+                cursorBrush = SolidColor(P.text),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp).focusRequester(focus),
+                decorationBox = { field ->
+                    Box {
+                        if (title.isEmpty()) Text("Add a task", style = Type.body, color = P.textSecondary)
+                        field()
+                    }
+                },
+            )
+            Text(
+                weight.label,
+                style = Type.label,
+                color = P.text,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (P.dark) P.surfaceStrong else Color.White)
+                    .clickable { weight = Weight.entries[(weight.ordinal + 1) % Weight.entries.size] }
+                    .padding(horizontal = 12.dp, vertical = if (M.desktop) 5.dp else 8.dp),
+            )
+            Box(Modifier.padding(start = 8.dp)) {
+                IconBadge(Icons.Add, filled = title.isNotBlank() && !full, size = M.fieldButton, description = "Add task", onClick = { submit() })
+            }
         }
+        // A plain task on the open list needs no explaining; one for later always says its day.
+        if (understood != null || full || title.isNotBlank() && day > today.plusDays(1)) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp).heightIn(min = if (M.desktop) 28.dp else 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (full) "${dayName(plan.day, today)} is full, with ${state.settings.dailyCap} tasks." else plan.describe(today),
+                    style = Type.label, color = if (full) P.textSecondary else P.text, modifier = Modifier.weight(1f),
+                )
+                if (understood != null) Text(
+                    if (asTyped) "Use the date" else "Keep as typed", style = Type.label, color = P.textSecondary,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { asTyped = !asTyped }.padding(horizontal = 10.dp, vertical = if (M.desktop) 5.dp else 12.dp),
+                )
+            }
+        } else Text(
+            added ?: hint ?: "Try \u201CGym tomorrow 6pm\u201D or \u201CRead every day\u201D.",
+            style = Type.small, color = if (added != null) P.textSecondary else P.textTertiary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
     }
-    Text(
-        hint ?: if (M.desktop) "Click the weight to change it. Heavier moves the boulder more."
-        else "Tap the weight to change it. Heavier tasks push the boulder further.",
-        style = Type.small, color = P.textTertiary,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-    )
 }

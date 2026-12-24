@@ -1,5 +1,6 @@
 import { climb, still } from '/assets/scene.js';
-import { openStore, listOn, leftovers, repeatOf, repeatText, sceneOf, streak, bestStreak, focusByDay, duration, plus, weekday, WEIGHTS, EVERY_DAY } from '/app/store.js';
+import { openStore, listOn, laterThan, share, leftovers, repeatOf, repeatText, sceneOf, streak, bestStreak, focusByDay, duration, plus, weekday, WEIGHTS, EVERY_DAY, MAX_NOTE, MAX_STEP, MAX_STEPS } from '/app/store.js';
+import { readPlan, describe, dayName, timeText } from '/app/quick.js';
 import { openSync } from '/app/sync.js';
 
 const $ = id => document.getElementById(id), root = document.documentElement;
@@ -37,7 +38,7 @@ function patch(el, kids) {
     for (const { name } of [...old.attributes]) if (!kid.hasAttribute(name) && !(old.nodeName === 'CANVAS')) old.removeAttribute(name);
     for (const { name, value } of kid.attributes) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
     for (const e of EVENTS) old[e] = kid[e];
-    if (old.nodeName === 'INPUT' && old !== document.activeElement && old.value !== kid.value) old.value = kid.value;
+    if (['INPUT', 'TEXTAREA'].includes(old.nodeName) && old !== document.activeElement && old.value !== kid.value) old.value = kid.value;
     patch(old, [...kid.childNodes]);
   }
   while (at) { const next = at.nextSibling; at.remove(); at = next; }
@@ -54,7 +55,9 @@ const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
 const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches, touch = matchMedia('(pointer: coarse)');
 const pages = { home, focus, climbs, settings };
-let page = 'home', tomorrow = false, opened = null, weight = 2, picked = null, custom = {}, month = store.today().slice(0, 7), day = store.today(), prompt = null, hintClosed = false;
+/** Which tasks Home lists; also how many days ahead each list begins. */
+const TODAY = 0, TOMORROW = 1, LATER = 2;
+let page = 'home', list = TODAY, draft = '', asTyped = false, opened = null, weight = 2, picked = null, custom = {}, month = store.today().slice(0, 7), day = store.today(), prompt = null, hintClosed = false;
 try { hintClosed = !!storage.getItem('uphill.hint'); } catch { /* blocked */ }
 
 function go() {
@@ -73,58 +76,86 @@ function toast(text) {
 // ---------------------------------------------------------------- Home
 
 function home(s) {
-  const today = store.today(), on = tomorrow ? plus(today, 1) : today, tasks = listOn(s, on), cap = s.settings.dailyCap, old = leftovers(s, today), todays = listOn(s, today);
+  const today = store.today(), on = plus(today, list), tasks = list === LATER ? laterThan(s, plus(today, 1)) : listOn(s, on), cap = s.settings.dailyCap, old = leftovers(s, today), todays = listOn(s, today);
   return [
     h('header', { class: 'head', k: 'head' }, h('h1', null, 'Today'), h('p', null, longDay(today) + (streak(s, today) ? ` · ${streak(s, today)}-day streak` : ''))),
-    h('div', { class: 'steps', k: 'steps', 'aria-hidden': 'true' }, todays.sort((a, b) => b.done - a.done).map(t => h('i', { class: t.done ? 'on' : null }))),
+    h('div', { class: 'steps', k: 'steps', 'aria-hidden': 'true' }, todays.sort((a, b) => b.done - a.done).map(t => h('i', null, h('b', { style: `width:${share(t) * 100}%` })))),
     ios && !installed && !hintClosed && h('section', { class: 'card', k: 'hint' }, h('h2', null, 'Keep Uphill on your Home Screen'),
       h('p', { class: 'note' }, 'Press Share, then Add to Home Screen. Do this before you add your tasks: the Home Screen version starts its own list, and Safari may clear this one if you don\u2019t open it for a week.'),
       pill('Got it', () => { hintClosed = true; try { storage.setItem('uphill.hint', '1'); } catch { /* blocked */ } render(); })),
     store.failed && h('section', { class: 'card', k: 'failed', role: 'alert' }, h('h2', null, 'Your browser isn\u2019t keeping your tasks'), h('p', { class: 'note' }, 'They will be gone when you close this page. A private window or blocked site data is the usual reason.')),
     old.length > 0 && h('section', { class: 'card', k: 'old' }, h('h2', null, `${old.length} unfinished from before`), h('p', { class: 'note' }, 'Bring them into today, or let them go.'),
       h('div', { class: 'pills' }, pill('Carry over', store.carryOver, true), pill('Let go', store.letGo))),
-    h('div', { class: 'days', k: 'days' }, [[false, 'Today'], [true, 'Tomorrow']].map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(tomorrow === v), onclick: () => { tomorrow = v; opened = null; render(); } }, text)), h('span', null, `${tasks.length} of ${cap}`)),
-    !tasks.length && h('p', { class: 'empty', k: 'empty' }, tomorrow ? `What should tomorrow start with? Add up to ${cap}.` : `What would make today a good day? Add up to ${cap}.`),
-    h('ul', { id: 'tasks', k: 'tasks' }, tasks.map(t => row(s, t, on, tasks))),
-    tasks.length < cap && h('form', { id: 'add', k: 'add', onsubmit: submit },
-      h('input', { id: 'title', k: 'title', 'aria-label': 'Add a task', placeholder: 'Add a task', maxlength: 200, autocomplete: 'off', enterkeyhint: 'done' }),
+    h('div', { class: 'days', k: 'days' }, ['Today', 'Tomorrow', 'Later'].map((text, v) => h('button', { type: 'button', 'aria-pressed': String(list === v), onclick: () => { list = v; opened = null; render(); } }, text)), list !== LATER && h('span', null, `${tasks.length} of ${cap}`)),
+    !tasks.length && h('p', { class: 'empty', k: 'empty' }, list === LATER ? 'Nothing planned further ahead. Type a task with its day, like \u201CDentist Friday 10am\u201D.' : list ? `What should tomorrow start with? Add up to ${cap}.` : `What would make today a good day? Add up to ${cap}.`),
+    h('ul', { id: 'tasks', k: 'tasks' }, tasks.map((t, i) => [list === LATER && t.date !== tasks[i - 1]?.date && h('li', { class: 'when', k: t.date }, dayName(t.date, today)), row(s, t, t.date, tasks)])),
+    (list === LATER || tasks.length < cap) && h('form', { id: 'add', k: 'add', onsubmit: submit },
+      h('input', { id: 'title', k: 'title', 'aria-label': 'Add a task', placeholder: 'Add a task', maxlength: 200, autocomplete: 'off', enterkeyhint: 'done', value: draft, oninput: e => { draft = e.target.value; if (!draft.trim()) asTyped = false; render(); } }),
       h('button', { type: 'button', class: 'pill', k: 'weight', 'aria-label': 'Weight: ' + WEIGHTS[weight - 1], onclick: () => { weight = weight % 3 + 1; render(); } }, WEIGHTS[weight - 1]),
       h('button', { class: 'icon', k: 'plus', 'aria-label': 'Add the task' }, icon('M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z'))),
-    h('p', { class: 'under', k: 'under' }, tasks.length >= cap ? (tomorrow ? 'Tomorrow\u2019s hill is full.' : 'Today\u2019s hill is full. Finish these first.')
-      : tasks.length < 2 ? 'The weight says how far a task moves the boulder.' : touch.matches ? 'Hold a task and drag to reorder it.' : 'Drag a task to reorder it.'),
+    list !== LATER && tasks.length >= cap ? h('p', { class: 'under', k: 'under' }, list ? 'Tomorrow\u2019s hill is full.' : 'Today\u2019s hill is full. Finish these first.') : understood(s, on)
+      ?? h('p', { class: 'under', k: 'under' }, list === LATER ? 'Say when, like \u201CFriday 10am\u201D or \u201CMarch 3\u201D.' : tasks.length < 2 ? 'Try \u201CGym tomorrow 6pm\u201D or \u201CRead every day\u201D.' : touch.matches ? 'Hold a task and drag to reorder it.' : 'Drag a task to reorder it.'),
   ];
+}
+/** What the line being typed will become, and the day it will be on. */
+function plan(on) {
+  const found = draft.trim() ? readPlan(draft, on) : null;
+  return { found, use: found && !asTyped ? found : { title: draft.trim(), day: on, time: -1, days: 0 } };
+}
+/** Shown before it counts. Null for a plain task on the open list, which needs no explaining. */
+function understood(s, on) {
+  const { found, use } = plan(on), today = store.today(), full = draft.trim() && listOn(s, use.day).length >= s.settings.dailyCap;
+  if (!found && !full && !(draft.trim() && list === LATER)) return null;
+  return h('div', { class: 'plan', k: 'plan' }, h('p', { role: 'status' }, h('b', null, full ? `${dayName(use.day, today)} is full, with ${s.settings.dailyCap} tasks.` : describe(use, today)),
+    use.time >= 0 && !full && h('small', null, sync.state.on ? 'Your other Uphill apps will remind you.' : 'Shown on the task. Only the apps can remind you.')),
+    found && h('button', { type: 'button', k: 'typed', onclick: () => { asTyped = !asTyped; render(); $('title')?.focus(); } }, asTyped ? 'Use the date' : 'Keep as typed'));
 }
 function submit(e) {
   e.preventDefault();
-  const field = $('title'), on = tomorrow ? plus(store.today(), 1) : store.today();
-  if (store.add(field.value, weight, on)) { field.value = ''; keep(); }
-  $('title')?.focus();
+  const on = plus(store.today(), list), { use } = plan(on), typed = draft;
+  draft = ''; // before the store changes, which draws the page again
+  if (store.add(use.title, weight, use.day, use.time, use.days)) {
+    asTyped = false; keep();
+    const name = dayName(use.day, store.today());
+    if (use.day !== on) toast(`Added for ${use.day <= plus(store.today(), 1) ? name.toLowerCase() : name}.`);
+  } else draft = typed;
+  const field = $('title');
+  if (field) { field.value = draft; field.focus(); }
+  render();
 }
 
 function row(s, t, on, tasks) {
   const r = repeatOf(s, t), days = r?.days ?? 0, open = opened === t.id, now = s.focus?.taskId === t.id, today = on === store.today();
-  const facts = [now && 'Focusing now', WEIGHTS[t.weight - 1], repeatText(days)].filter(Boolean).join(' · ');
-  const other = plus(on, today ? 1 : -1);
+  const steps = t.steps ?? [], facts = [now && 'Focusing now', WEIGHTS[t.weight - 1], repeatText(days), t.time >= 0 && !t.done && timeText(t.time), steps.length && `${steps.filter(p => p.done).length} of ${count(steps.length, 'step')}`].filter(Boolean).join(' · ');
+  const other = today ? plus(on, 1) : store.today(), change = (i, text) => store.steps(t.id, l => l.map((p, at) => at === i ? { ...p, text } : p)), leave = e => { if (e.key === 'Enter') e.target.blur(); };
   return h('li', { class: 'task' + (t.done ? ' done' : ''), k: t.id },
-    h('div', { class: 'row', onpointerdown: t.done || open ? null : e => grab(e, t.id) },
+    h('div', { class: 'row', onpointerdown: t.done || open || list === LATER ? null : e => grab(e, t.id) },
       h('button', { type: 'button', class: 'check', k: 'check', role: today ? 'checkbox' : null, 'aria-checked': today ? String(t.done) : null, 'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown',
-        onclick: () => today ? store.toggle(t.id) : toast('You can tick this one off tomorrow.'),
+        onclick: () => today ? store.toggle(t.id) : toast(list === LATER ? 'You can tick this one off on its day.' : 'You can tick this one off tomorrow.'),
         onkeydown: e => {
-          if (!e.altKey || !['ArrowUp', 'ArrowDown'].includes(e.key) || t.done) return;
+          if (!e.altKey || !['ArrowUp', 'ArrowDown'].includes(e.key) || t.done || list === LATER) return;
           e.preventDefault();
           const ids = tasks.filter(o => !o.done).map(o => o.id), i = ids.indexOf(t.id), j = i + (e.key === 'ArrowUp' ? -1 : 1);
           if (ids[j]) { [ids[i], ids[j]] = [ids[j], ids[i]]; store.arrange(ids); }
-        } }, h('i'), h('span', null, h('b', null, t.title), h('small', { class: now ? 'now' : null }, facts))),
+        } }, h('i'), h('span', null, h('b', null, t.title), h('small', { class: now ? 'now' : null }, facts), t.note && !t.done && !open && h('small', { class: 'line' }, t.note))),
       today && !t.done && h('button', { type: 'button', class: 'icon', k: 'play', 'aria-label': `Focus on ${t.title}`, onclick: () => { picked = t.id; location.hash = 'focus'; } }, icon('M7 4.5v15l13-7.5z')),
       h('button', { type: 'button', class: 'icon soft', k: 'more', 'aria-label': `Options for ${t.title}`, 'aria-expanded': String(open), onclick: () => { opened = open ? null : t.id; render(); } }, icon('M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z'))),
+    steps.length > 0 && !t.done && !open && h('ul', { class: 'parts', k: 'parts' }, steps.map((p, i) => h('li', null, today
+      ? h('button', { type: 'button', role: 'checkbox', 'aria-checked': String(p.done), onclick: () => store.tickStep(t.id, i) }, h('i'), h('span', null, p.text))
+      : h('div', null, h('i'), h('span', null, p.text))))),
     open && h('div', { class: 'box', k: 'box' },
-      h('input', { class: 'field', k: 'name', 'aria-label': 'Task name', value: t.title, maxlength: 200, enterkeyhint: 'done', onchange: e => { store.rename(t.id, e.target.value); if (!e.target.value.trim()) e.target.value = t.title; }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); } }),
+      h('input', { class: 'field', k: 'name', 'aria-label': 'Task name', value: t.title, maxlength: 200, enterkeyhint: 'done', onchange: e => { store.rename(t.id, e.target.value); if (!e.target.value.trim()) e.target.value = t.title; }, onkeydown: leave }),
+      h('textarea', { class: 'field', k: 'note', 'aria-label': 'Note', placeholder: 'Add a note', rows: Math.min(5, (t.note ?? '').split('\n').length), maxlength: MAX_NOTE, value: t.note ?? '', onchange: e => store.note(t.id, e.target.value) }),
+      h('div', { class: 'edit', k: 'edit' }, steps.map((p, i) => h('div', { k: 'step' + i, class: p.done ? 'on' : null }, h('i'),
+        h('input', { k: 'text', 'aria-label': `Step ${i + 1}`, value: p.text, maxlength: MAX_STEP, enterkeyhint: 'done', onchange: e => change(i, e.target.value), onkeydown: leave }),
+        h('button', { type: 'button', class: 'icon soft', k: 'gone', 'aria-label': `Remove step ${i + 1}`, onclick: () => store.steps(t.id, l => l.filter((_, at) => at !== i)) }, icon('M18.300 7.100 16.900 5.700 12 10.600 7.100 5.700 5.700 7.100 10.600 12l-4.900 4.900 1.400 1.400 4.900-4.900 4.900 4.900 1.400-1.400L13.400 12z')))),
+        steps.length < MAX_STEPS && h('input', { k: 'fresh', 'aria-label': 'New step', placeholder: steps.length ? 'Add a step' : 'Break it into small steps', maxlength: MAX_STEP, enterkeyhint: 'done', onchange: addStep(t.id), onkeydown: e => { if (e.key === 'Enter') addStep(t.id)(e); } })),
       !t.done && choice('Weight', WEIGHTS.map((w, i) => [i + 1, w]), t.weight, w => store.weigh(t.id, w)),
       h('h3', null, 'Repeat', days === EVERY_DAY ? h('span', { class: 'note' }, 'Every day') : pill('Every day', () => store.repeat(t.id, EVERY_DAY))),
       h('div', { class: 'week', role: 'group', 'aria-label': 'Repeat on' }, ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((name, i) =>
         h('button', { type: 'button', 'aria-pressed': String(!!(days & 1 << i)), 'aria-label': name, onclick: () => days ^ 1 << i ? store.repeat(t.id, days ^ 1 << i) : store.stopRepeat(t.id) }, name[0]))),
       h('div', { class: 'pills' }, days ? [
-        !t.done && pill(today ? 'Skip today' : 'Skip tomorrow', () => store.remove(t.id)), pill('Stop repeating', () => store.stopRepeat(t.id)),
+        !t.done && pill(['Skip today', 'Skip tomorrow', 'Skip this day'][list], () => store.remove(t.id)), pill('Stop repeating', () => store.stopRepeat(t.id)),
       ] : [
         !t.done && pill(today ? 'Move to tomorrow' : 'Move to today', () => {
           if (listOn(store.state, other).length >= s.settings.dailyCap) return toast(today ? 'Tomorrow\u2019s hill is full.' : 'Today\u2019s hill is full.');
@@ -132,6 +163,13 @@ function row(s, t, on, tasks) {
         }), pill('Delete', () => store.remove(t.id)),
       ])));
 }
+
+/** The cursor stays in the field, ready for the next one. */
+const addStep = id => e => {
+  const text = e.target.value;
+  e.target.value = '';
+  if (text.trim()) store.steps(id, l => [...l, { text, done: false }]);
+};
 
 // ---------------------------------------------------------------- dragging
 
@@ -344,7 +382,7 @@ function tick() {
   const f = store.state.focus;
   store.settle();
   if (f && !store.state.focus) { const t = store.state.tasks.find(t => t.id === f.taskId); if (t?.done) toast(`${t.title} is done.`); }
-  if (last !== store.today()) { last = store.today(); tomorrow = false; opened = null; render(); }
+  if (last !== store.today()) { last = store.today(); list = TODAY; opened = null; render(); }
   else if (store.state.focus && page === 'focus') render();
   else if (store.state.focus || ++beats % 20 === 0) show(store.state);
 }
