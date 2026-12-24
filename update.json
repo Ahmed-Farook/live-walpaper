@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.13.0",
-  "body": "Type \"Gym tomorrow 6pm\" and Uphill sets the day and reminder for you.",
+  "tag_name": "v1.13.1",
+  "body": "Android updates are now better protected against fakes.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:93a427b276b5e5df8e6ed4d4abaa30f6bfe7728811f9d4cc04c9d5995edf1925"
+      "digest": "sha256:bd09927a8e6e3fae9a52372f03b49c1ac435a0741ef915efd259c0764dac3efe"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:80c762525e05f0cfb995f09e107cb962543e886e5ad8cc99f560d0edc7d8f17f"
+      "digest": "sha256:738f564248677b0f1235e3f7197f97801642395bbc18225321d13c54d1b7465e"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:612c294cf4def95ba8bb91bef983979dc342771749aa690ab7374347ec25dc3b"
+      "digest": "sha256:8b1df1b93ffedecb725c329bbcd15ed264e8a1b835da82edc0663f294a8e3ae6"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:ddbafd31f4f5f1164d43817b55afbddb0b6db587aa7f9b48c3d2aa0b4a5ed01c"
+      "digest": "sha256:784651e1168570b40ecc7b876b229fece8817bc689d3deb2f85075af30ff53fe"
     }
   ]
 }
