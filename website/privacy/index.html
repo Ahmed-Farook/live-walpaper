@@ -26,18 +26,27 @@
 <li><strong>Your Google account:</strong> Uphill reads the account's email address to show you which one is in use. The address and the sign-in stay on your device. In a browser, signing in works a little differently (see below).</li>
 <li><strong>Who it is shared with:</strong> nobody, unless you connect an AI app yourself (see below). Your data goes straight between your device and Google. It is never sold, used for ads or used to train AI.</li>
 </ul>
+<h2>Google Calendar</h2>
+<p>Showing your calendar is optional, separate from syncing, and comes with version 1.15. It is off until you connect it in Settings.</p>
+<ul>
+<li><strong>What Uphill reads:</strong> the events of your main calendar for today and tomorrow. It shows their titles and times above your tasks. It doesn't ask for descriptions, places or other guests, only for your own answer to an invitation, to leave out what you declined. It also reads your account's email address, to show you which one is in use.</li>
+<li><strong>What Uphill can do:</strong> only look. It asks for Google's <code>calendar.events.owned.readonly</code> permission, which can't add, change or delete anything.</li>
+<li><strong>Where your events are kept:</strong> on that device or in that browser alone, so that you see them without internet too. They are replaced each time Uphill looks again, and deleted when you press Turn off. They are not part of the synced copy in Google Drive, don't appear on the wallpaper or widgets, and are not given to AI assistants.</li>
+<li><strong>Who they are shared with:</strong> nobody. They go straight from Google to your device, and are never sold, used for ads or used to train AI.</li>
+</ul>
+<h2>Google's rules</h2>
 <p>Uphill's use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <h2>Uphill in your browser</h2>
 <p>The <a href="/app/">web version</a> keeps your tasks in that browser, on that device. They are not sent anywhere unless you turn on syncing, and then they go straight between your browser and your own Google Drive, as described above. Clearing the site's data in your browser removes them from that browser.</p>
-<p>To keep you signed in, Google requires a small program on this website. It passes your sign-in between your browser and Google, and never receives your tasks. It stores nothing itself: the sign-in is kept in a cookie in your browser, which the page itself can't read. Turning syncing off deletes that cookie.</p>
+<p>To keep you signed in, Google requires a small program on this website. It passes your sign-in between your browser and Google, and never receives your tasks or events. It stores nothing itself: the sign-in is kept in a cookie in your browser, which the page itself can't read. Syncing and the calendar each have their own, and turning one off deletes its cookie.</p>
 <h2>AI assistants</h2>
 <p>On a computer you can connect an AI app, such as Claude, from version 1.12. It is off until you do. The AI app can then read and change your tasks when you ask it to, and what it reads goes to the company that makes it, under that company's privacy policy. Uphill itself sends nothing. To stop, press Disconnect in Uphill's Settings, or remove Uphill in the AI app.</p>
 <h2>Removing your data</h2>
-<p>Turn syncing off in Uphill's Settings on each device. Then, in Google Drive on the web, open Settings, then Manage apps, and delete Uphill's hidden data. You can also remove Uphill's access in your <a href="https://myaccount.google.com/connections">Google account</a>.</p>
+<p>Turn syncing and Google Calendar off in Uphill's Settings on each device. Then, in Google Drive on the web, open Settings, then Manage apps, and delete Uphill's hidden data. You can also remove Uphill's access in your <a href="https://myaccount.google.com/connections">Google account</a>.</p>
 <h2>Updates</h2>
 <p>Uphill asks GitHub whether there is a newer version, and downloads it from there. GitHub sees those requests like any visit to its site.</p>
 <h2>This website</h2>
-<p>There are no analytics or ads here. The only cookies are the ones for signing in with Google in the web version, and only if you turn on syncing. The site is hosted by Vercel, which handles visits like any web host, including your IP address. The downloads come from GitHub. Tasks you type into the demo stay in your browser and are gone when you close the page.</p>
+<p>There are no analytics or ads here. The only cookies are the ones for signing in with Google in the web version, and only if you turn on syncing or the calendar. The site is hosted by Vercel, which handles visits like any web host, including your IP address. The downloads come from GitHub. Tasks you type into the demo stay in your browser and are gone when you close the page.</p>
 <h2>Questions</h2>
 <p>Please <a href="https://github.com/Ahmed-Farook/uphill/issues">open an issue on GitHub</a>. Issues are public, so leave out anything private.</p>
 </main>

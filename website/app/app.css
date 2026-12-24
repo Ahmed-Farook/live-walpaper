@@ -33,6 +33,16 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .days button { min-height: 44px; font-size: 21px; font-weight: 700; letter-spacing: -.02em; color: var(--faint); }
 .days [aria-pressed=true] { color: var(--text); }
 .days span { margin-left: auto; color: var(--soft); font-size: 15px; }
+.events { margin: 4px 16px 10px; padding: 9px 0; border-radius: 18px; background: var(--surface); font-size: 15.5px; }
+.events li { display: flex; align-items: center; gap: 12px; padding: 4px 16px; }
+.events li::before { content: ""; flex: none; align-self: stretch; width: 3px; border-radius: 2px; background: var(--strong); }
+.events .on::before { background: var(--accent); }
+.events span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.events small { font-size: 14.5px; font-weight: 600; color: var(--soft); }
+.events .on small { color: var(--text); }
+.events .over, .events .over small { color: var(--faint); }
+.events p { padding: 4px 16px; color: var(--soft); }
+.events button { min-height: 44px; margin-bottom: -6px; padding: 0 16px; font-size: 14.5px; font-weight: 600; color: var(--soft); border-radius: 12px; }
 .empty { padding: 8px 20px 16px; color: var(--soft); }
 
 .task { position: relative; background: var(--bg); }
@@ -154,7 +164,7 @@ textarea.field { height: auto; padding: 12px 14px; font: inherit; color: inherit
   .pill.main:hover, .go:hover:not(:disabled), .week [aria-pressed=true]:hover { background: color-mix(in srgb, var(--ink) 82%, var(--bg)); }
   .icon:hover { background: var(--surface); }
   .row:hover, .parts button:hover { background: var(--surface); }
-  .plan button:hover { color: var(--text); }
+  .plan button:hover, .events button:hover { color: var(--text); }
   .seg button:hover, .days button:hover, .tabs a:hover { color: var(--text); }
 }
 @media (max-width: 859px) {

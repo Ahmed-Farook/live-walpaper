@@ -45,7 +45,10 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
                 { TaskStore.setTheme(it) },
             )
         }
-        if (SYNC_AVAILABLE) SyncSettings()
+        if (SYNC_AVAILABLE) {
+            SyncSettings()
+            CalendarSettings()
+        }
         // The wallpaper is a computer's most hidden feature, so it comes early there.
         if (M.desktop) extras()
 

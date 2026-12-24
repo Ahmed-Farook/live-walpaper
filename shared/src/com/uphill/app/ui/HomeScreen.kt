@@ -179,6 +179,8 @@ fun HomeScreen(
 
         item { DaySwitch(navigator.list, if (later) "" else if (M.desktop) "${tasks.size} of $cap" else "${tasks.size}/$cap") { navigator.list = it } }
 
+        if (!later) item(key = "events") { Events(day, today) }
+
         if (tasks.isEmpty()) {
             item {
                 Text(

@@ -13,6 +13,7 @@ import com.sun.net.httpserver.HttpServer
 import com.uphill.app.data.AppState
 import com.uphill.app.data.Drive
 import com.uphill.app.data.FocusSession
+import com.uphill.app.data.GoogleAccess
 import com.uphill.app.data.LightMode
 import com.uphill.app.data.SignInNeeded
 import com.uphill.app.data.Step
@@ -144,7 +145,8 @@ class SyncTest {
 
     @Test fun signsInThroughTheBrowser() = FakeGoogle().use { google ->
         val file = File(Files.createTempDirectory("uphill").toFile(), "google.json")
-        fun account() = GoogleAccount(file, "id", "secret", google.url + "/auth", google.url + "/token")
+        var access = GoogleAccess.TASKS
+        fun account() = GoogleAccount(file, access, "id", "secret", google.url + "/auth", google.url + "/token")
         var page = ""
         val visit = { url: String -> thread { page = URI(url).toURL().readText() }; Unit }
         assertThrows(SignInNeeded::class.java) { account().token(null) }
@@ -157,6 +159,13 @@ class SyncTest {
         assertTrue(page, "Uphill is connected" in page)
         assertEquals("good", account().token(null)) // still signed in after a restart
         if (File.separatorChar == '/') assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())))
+
+        access = GoogleAccess.CALENDAR
+        google.scopes = "https://www.googleapis.com/auth/calendar.events.owned.readonly https://www.googleapis.com/auth/userinfo.email"
+        google.granted = "https://www.googleapis.com/auth/userinfo.email"
+        assertFalse("left out the calendar", account().signIn(visit) { true })
+        google.granted = google.scopes
+        assertTrue(account().signIn(visit) { true })
 
         google.allow = false // taken back in the Google account
         assertThrows(SignInNeeded::class.java) { account().token(null) }
@@ -184,6 +193,8 @@ class SyncTest {
 /** As much of Google as Uphill uses. */
 private class FakeGoogle : AutoCloseable {
     var allow = true
+    var scopes = "https://www.googleapis.com/auth/drive.appdata"
+    var granted: String? = null
     private val files = LinkedHashMap<String, Pair<String, ByteArray>>()
     private var challenge = ""
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -198,9 +209,9 @@ private class FakeGoogle : AutoCloseable {
         val path = x.requestURI.path
         when {
             path == "/auth" -> {
-                assertEquals("https://www.googleapis.com/auth/drive.appdata", q["scope"])
+                assertEquals(scopes, q["scope"])
                 challenge = q["code_challenge"]!!
-                x.responseHeaders.add("Location", q["redirect_uri"] + "/?state=${q["state"]}&" + if (allow) "code=c%2F1" else "error=access_denied")
+                x.responseHeaders.add("Location", q["redirect_uri"] + "/?state=${q["state"]}&" + if (allow) "code=c%2F1" + granted?.let { "&scope=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty() else "error=access_denied")
                 return x.send(302, "")
             }
             path == "/token" -> {

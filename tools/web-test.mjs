@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bestStreak, clean, dayKey, duration, focusByDay, leftovers, listOn, openStore, plus, repeatText, sceneOf, streak, tasksOn, week, weekText, weekToShow, weekday } from '../website/app/store.js';
 import { decode, docOf, encode, join, merge } from '../website/app/sync.js';
+import { eventsOn, eventsPath, eventTime, readEvents } from '../website/app/calendar.js';
 import { describe, readPlan } from '../website/app/quick.js';
 import { DELETE, GET, POST } from '../website/api/google.mjs';
 
@@ -185,6 +186,21 @@ test('syncing devices always agree', () => {
   }
 });
 
+test('what is on the calendar', () => {
+  const { answer, days } = JSON.parse(readFileSync(new URL('./calendar.json', import.meta.url), 'utf8')), was = process.env.TZ;
+  process.env.TZ = 'Asia/Kolkata';
+  try {
+    const events = readEvents(JSON.stringify(answer));
+    for (const [day, wanted] of Object.entries(days)) assert.deepEqual(eventsOn(events, day).map(e => `${eventTime(e, day)} | ${e.title}`), wanted, day);
+    const path = eventsPath(new Date(2026, 11, 24, 10).getTime());
+    assert(path.includes('timeMin=2026-12-23T04:30:00.000Z&timeMax=2026-12-26T08:30:00.000Z'), path); assert(!/description|location,|email/.test(path));
+    for (const zone of ['Pacific/Honolulu', 'UTC', 'Pacific/Kiritimati']) {
+      process.env.TZ = zone;
+      assert.deepEqual(['2026-12-24', '2026-12-25', '2026-12-26'].map(day => eventsOn(events, day).filter(e => e.title === 'Holiday').length), [0, 1, 0], zone);
+    }
+  } finally { if (was) process.env.TZ = was; else delete process.env.TZ; }
+});
+
 test('damaged files are skipped', () => {
   for (const text of ['', '{', 'null', '[]', '{"v":2,"tasks":[]}', '{"v":1}']) assert.equal(decode(text), null);
 });
@@ -218,7 +234,21 @@ test('signing in', async () => {
     assert.equal((await post('')).status, 401);
     google = { status: 500, body: {} }; const later = await post(mine); assert.equal(later.status, 503); assert.equal(jar(later).length, 0, 'still signed in');
     google = { status: 400, body: { error: 'invalid_grant' } }; const out = await post(mine); assert.equal(out.status, 401); assert(jar(out)[0].includes('Max-Age=0'));
-    assert(jar(DELETE())[0].includes('Max-Age=0'));
+    assert(jar(DELETE(new Request(at)))[0].startsWith('__Secure-uphill=;'));
+
+    // The calendar is asked for by itself and has a cookie of its own.
+    const other = await get('?for=calendar'), ask = new URL(to(other)).searchParams, path = jar(other)[0].split(';')[0], CALENDAR = 'https://www.googleapis.com/auth/calendar.events.owned.readonly';
+    assert(ask.get('scope').startsWith(CALENDAR)); assert(!ask.get('scope').includes('drive')); assert.equal(ask.get('redirect_uri'), at);
+    google = { body: { access_token: 'a', refresh_token: 'c', scope: CALENDAR + ' openid' } };
+    const came = await get(`?code=c&state=${ask.get('state')}`, path);
+    assert.equal(to(came), '/app/?calendar=yes#settings');
+    const second = jar(came).find(c => c.startsWith('__Secure-uphill-calendar=')).split(';')[0];
+    google.body.scope = 'openid'; assert.equal(to(await get(`?code=c&state=${ask.get('state')}`, path)), '/app/?calendar=no#settings');
+    google = { body: { access_token: 'key', expires_in: 3599 } };
+    const both = `${mine}; ${second}`, keyFor = (query, cookie) => POST(new Request(at + query, { method: 'POST', headers: { cookie } }));
+    await keyFor('?for=calendar', both); assert.equal(asked.refresh_token, 'c'); await keyFor('', both); assert.equal(asked.refresh_token, 'r//1+2');
+    assert.equal((await keyFor('?for=calendar', mine)).status, 401); assert.equal((await keyFor('', second)).status, 401);
+    assert(jar(DELETE(new Request(at + '?for=calendar')))[0].startsWith('__Secure-uphill-calendar=;'));
   } finally { globalThis.fetch = real; }
 });
 

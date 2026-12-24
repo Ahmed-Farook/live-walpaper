@@ -1,6 +1,7 @@
 package com.uphill.app.platform
 
 import android.content.Context
+import com.uphill.app.data.GoogleCalendar
 import com.uphill.app.data.Sync
 import com.uphill.app.data.TaskStore
 import com.uphill.app.widget.WidgetLight
@@ -20,4 +21,5 @@ fun TaskStore.init(context: Context) {
     WidgetLight.follow(app)
     // Not part of Android's backup: a new phone must not pass for this one.
     Sync.init(app.noBackupFilesDir)
+    GoogleCalendar.init(app.noBackupFilesDir)
 }

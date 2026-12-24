@@ -29,6 +29,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import com.uphill.app.data.AppState
+import com.uphill.app.data.GoogleCalendar
 import com.uphill.app.data.Sync
 import com.uphill.app.data.TaskStore
 import com.uphill.app.platform.HotKey
@@ -79,6 +80,7 @@ fun main(args: Array<String>) {
     Notifier.start()
     prepareGoogle(folder)
     Sync.init(folder)
+    GoogleCalendar.init(folder)
     Sync.present(true) // the wallpaper may be showing even when the window isn't
     // Runs however the app quits: closing the window, Cmd+Q, or logging out.
     Runtime.getRuntime().addShutdownHook(Thread { runCatching { TaskStore.save() } })
@@ -194,9 +196,17 @@ fun main(args: Array<String>) {
                 if (IS_MAC) runCatching { Desktop.getDesktop().requestForeground(false) } else WindowsDesktop.bringForward(window)
                 window.toFront()
             }
-            LaunchedEffect(open, windowState.isMinimized) { Sync.shown(open && !windowState.isMinimized) }
+            LaunchedEffect(open, windowState.isMinimized) {
+                Sync.shown(open && !windowState.isMinimized)
+                GoogleCalendar.present(open && !windowState.isMinimized)
+            }
             val focused = LocalWindowInfo.current.isWindowFocused
-            LaunchedEffect(focused) { if (focused) Sync.returned() }
+            LaunchedEffect(focused) {
+                if (focused) {
+                    Sync.returned()
+                    GoogleCalendar.returned()
+                }
+            }
             if (IS_MAC) MacMenus(state, navigator, ::close) { windowState.isMinimized = true }
             UphillTheme(state.settings.theme, desktop = true) {
                 App(

@@ -48,6 +48,7 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
 - **Order and names**: drag a task to move it (on a phone, hold it first). Press **⋯** to rename it.
 - **Reminders**: press **⋯** on a task and pick a time, or turn on one **Evening nudge** in Settings for days that aren't finished.
   On Windows they come while Uphill is open.
+- **Google Calendar**: today's and tomorrow's events above your tasks, if you connect it in Settings. Uphill can only read them, and they stay on that device.
 - **Climbs**: a calendar of the days you finished, with your streaks and focus time.
 - **Weekly look back**: from Sunday evening Uphill sums up your week, with a picture you can save or share. Earlier weeks are in **Climbs**.
 - **Focus**: pick a task and a length (up to three hours); the climber pushes slowly while the ring
@@ -128,6 +129,7 @@ The `Desktop` GitHub Actions workflow builds and tests all three installers.
 ## Releasing
 
 Syncing needs a client id from Google, set up once with `tools/google-setup.sh`; builds without it leave it out of Settings.
+Google Calendar uses the same clients; the project needs the **Google Calendar API** switched on and the `calendar.events.owned.readonly` permission added under **Data Access**.
 The web version needs its own client, of type **Web application**, with `https://getuphill.vercel.app/api/google` as its redirect URI. Its id and
 secret go into the Vercel project as `GOOGLE_WEB_ID` and `GOOGLE_WEB_SECRET`. To try it without Google, run `node tools/web-server.mjs`.
 

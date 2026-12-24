@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uphill.app.BuildConfig
+import com.uphill.app.data.GoogleCalendar
 import com.uphill.app.data.Sync
 import com.uphill.app.data.TaskStore
 
@@ -40,7 +41,11 @@ class MainActivity : ComponentActivity() {
                 LifecycleResumeEffect(Unit) {
                     TaskStore.settle()
                     Sync.present(true)
-                    onPauseOrDispose { Sync.present(false) }
+                    GoogleCalendar.present(true)
+                    onPauseOrDispose {
+                        Sync.present(false)
+                        GoogleCalendar.present(false)
+                    }
                 }
                 Box(Modifier.background(P.bg).imePadding()) {
                     App(

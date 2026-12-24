@@ -1,0 +1,24 @@
+{
+  "about": "Google's answer and what Uphill must show of it, for tools/web-test.mjs and CalendarTest.kt. Both read it as if in India.",
+  "answer": { "items": [
+    { "status": "confirmed", "summary": "Dentist", "start": { "dateTime": "2026-12-24T18:00:00+05:30" }, "end": { "dateTime": "2026-12-24T18:30:00+05:30" } },
+    { "summary": "From abroad", "start": { "dateTime": "2026-12-24T03:30:00Z" }, "end": { "dateTime": "2026-12-24T04:30:00Z" } },
+    { "summary": "Parents visiting", "start": { "date": "2026-12-23" }, "end": { "date": "2026-12-25" } },
+    { "summary": "Holiday", "start": { "date": "2026-12-25" }, "end": { "date": "2026-12-26" } },
+    { "summary": "Night train", "start": { "dateTime": "2026-12-24T22:15:00+05:30" }, "end": { "dateTime": "2026-12-25T06:40:00+05:30" } },
+    { "summary": "Conference", "start": { "dateTime": "2026-12-23T09:00:00+05:30" }, "end": { "dateTime": "2026-12-26T17:00:00+05:30" } },
+    { "summary": "Ends at midnight", "start": { "dateTime": "2026-12-24T23:00:00+05:30" }, "end": { "dateTime": "2026-12-25T00:00:00+05:30" } },
+    { "summary": "Only a moment", "start": { "dateTime": "2026-12-25T00:00:00+05:30" }, "end": { "dateTime": "2026-12-25T00:00:00+05:30" } },
+    { "start": { "dateTime": "2026-12-25T12:05:00+05:30" }, "end": { "dateTime": "2026-12-25T13:00:00+05:30" } },
+    { "summary": "Said no", "start": { "dateTime": "2026-12-24T12:00:00+05:30" }, "end": { "dateTime": "2026-12-24T13:00:00+05:30" }, "attendees": [{ "self": true, "responseStatus": "declined" }] },
+    { "summary": "Said yes", "start": { "dateTime": "2026-12-24T14:00:00+05:30" }, "end": { "dateTime": "2026-12-24T15:00:00+05:30" }, "attendees": [{ "self": true, "responseStatus": "accepted" }] },
+    { "summary": "Called off", "status": "cancelled", "start": { "dateTime": "2026-12-24T12:00:00+05:30" }, "end": { "dateTime": "2026-12-24T13:00:00+05:30" } },
+    { "summary": "Home", "eventType": "workingLocation", "start": { "date": "2026-12-24" }, "end": { "date": "2026-12-25" } },
+    { "summary": "Broken", "start": { "dateTime": "soon" }, "end": { "dateTime": "later" } }
+  ] },
+  "days": {
+    "2026-12-24": ["All day | Parents visiting", "All day | Conference", "9:00 AM | From abroad", "2:00 PM | Said yes", "6:00 PM | Dentist", "10:15 PM | Night train", "11:00 PM | Ends at midnight"],
+    "2026-12-25": ["All day | Holiday", "All day | Conference", "Until 6:40 AM | Night train", "12:00 AM | Only a moment", "12:05 PM | Busy"],
+    "2026-12-27": []
+  }
+}

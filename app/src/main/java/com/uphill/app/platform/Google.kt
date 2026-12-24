@@ -23,10 +23,13 @@ import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Tasks
 import com.uphill.app.BuildConfig
+import com.uphill.app.data.GoogleAccess
+import com.uphill.app.data.GoogleLink
 import com.uphill.app.data.SignInNeeded
 import com.uphill.app.data.Sync
 import com.uphill.app.data.TaskStore
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 
@@ -36,25 +39,23 @@ val GOOGLE_TEST: String? = BuildConfig.GOOGLE_TEST.ifEmpty { null }
 /** False in a build made without Google's client id, which can't sync. */
 val SYNC_AVAILABLE = BuildConfig.SYNC || GOOGLE_TEST != null
 
-private val SCOPES = listOf(Scope("https://www.googleapis.com/auth/drive.appdata"))
-
 private lateinit var app: Context
 /** From signing in, until it is known which account that was and Play services can be asked for more. */
-@Volatile private var first: String? = null
+private val first = ConcurrentHashMap<GoogleAccess, String>()
 
 fun prepareGoogle(context: Context) {
     app = context.applicationContext
 }
 
 /** Google Play services keeps the user signed in, and knows this app by its signature. */
-internal suspend fun googleToken(email: String, rejected: String?): String {
+internal suspend fun googleToken(access: GoogleAccess, email: String, rejected: String?): String {
     if (GOOGLE_TEST != null) return "test"
-    first?.let { if (it != rejected) return it }
-    first = null
+    first[access]?.let { if (it != rejected) return it }
+    first.remove(access)
     val client = Identity.getAuthorizationClient(app)
     try {
         if (rejected != null) Tasks.await(client.clearToken(ClearTokenRequest.builder().setToken(rejected).build()), 20, TimeUnit.SECONDS)
-        val request = AuthorizationRequest.builder().setRequestedScopes(SCOPES)
+        val request = AuthorizationRequest.builder().setRequestedScopes(access.scopes.map(::Scope))
         if (email.isNotEmpty()) request.setAccount(Account(email, "com.google"))
         val result = Tasks.await(client.authorize(request.build()), 20, TimeUnit.SECONDS)
         return result.accessToken?.takeUnless { result.hasResolution() } ?: throw SignInNeeded()
@@ -65,27 +66,31 @@ internal suspend fun googleToken(email: String, rejected: String?): String {
     }
 }
 
-internal fun forgetGoogle() { first = null }
+internal fun forgetGoogle(access: GoogleAccess) { first.remove(access) }
 
 @Composable
-fun rememberGoogleSignIn(): () -> Unit {
+fun rememberGoogleSignIn(link: GoogleLink): () -> Unit {
     val context = LocalContext.current
     val client = remember(context) { Identity.getAuthorizationClient(context) }
     fun done(result: AuthorizationResult) {
-        first = result.accessToken
-        if (first != null) Sync.turnOn() else Sync.signingIn(false)
+        val key = result.accessToken
+        // Google lets people leave out a permission and go on.
+        if (key != null && link.access.scope in result.grantedScopes) {
+            first[link.access] = key
+            link.turnOn()
+        } else link.signingIn(false)
     }
     fun failed(e: Throwable) {
         Log.w("Uphill", "Google sign-in", e)
-        Sync.signingIn(false)
+        link.signingIn(false)
     }
     val screen = rememberLauncherForActivityResult(StartIntentSenderForResult()) { answer ->
         runCatching { client.getAuthorizationResultFromIntent(answer.data) }.fold(::done, ::failed)
     }
     return {
-        Sync.signingIn(true)
-        if (GOOGLE_TEST != null) Sync.turnOn() else {
-            val request = AuthorizationRequest.builder().setRequestedScopes(SCOPES).setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT).build()
+        link.signingIn(true)
+        if (GOOGLE_TEST != null) link.turnOn() else {
+            val request = AuthorizationRequest.builder().setRequestedScopes(link.access.scopes.map(::Scope)).setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT).build()
             client.authorize(request)
                 .addOnSuccessListener { result ->
                     val question = result.pendingIntent

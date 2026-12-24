@@ -34,6 +34,7 @@ class Refused(val code: Int, message: String) : IOException(message)
 
 enum class SyncProblem { OFFLINE, SIGN_IN, REFUSED }
 
+/** How things stand between Uphill and one part of the user's Google account. */
 data class SyncState(
     val on: Boolean = false,
     /** The browser or Google's own screen is open, waiting for the user. */
@@ -80,27 +81,15 @@ internal class Drive(private val base: String = GOOGLE_TEST ?: "https://www.goog
     suspend fun account(): String =
         JSONObject(call("GET", "/drive/v3/about?fields=user(emailAddress)")).optJSONObject("user")?.optString("emailAddress").orEmpty()
 
-    private suspend fun call(method: String, path: String, type: String? = null, body: String? = null): String {
-        var rejected: String? = null
-        while (true) {
-            val key = token(rejected)
-            val (code, answer) = Net.send(method, base + path, key, type, body?.toByteArray())
-            when {
-                code in 200..299 -> return answer
-                code == 401 && rejected == null -> rejected = key // an hour is up; a fresh one will do
-                code == 401 -> throw SignInNeeded()
-                code == 404 || code == 429 || code >= 500 || "ateLimitExceeded" in answer -> throw IOException("HTTP $code")
-                else -> throw Refused(code, answer.take(500))
-            }
-        }
-    }
+    private suspend fun call(method: String, path: String, type: String? = null, body: String? = null): String = askGoogle(base, token, method, path, type, body)
 }
 
 /**
  * Keeps this device's tasks the same as those on the user's others, through a hidden folder in their own
  * Google Drive. See [SyncDoc] for what is shared and how changes from two devices come together.
  */
-object Sync {
+object Sync : GoogleLink {
+    override val access = GoogleAccess.TASKS
     /** How often to look for changes: while things are happening, with Uphill on screen, and with only the wallpaper. */
     private const val LIVELY = 2_000L
     private const val SHOWN = 5_000L
@@ -134,7 +123,7 @@ object Sync {
     private var ownMd5 = ""
 
     private val _state = MutableStateFlow(SyncState())
-    val state: StateFlow<SyncState> = _state.asStateFlow()
+    override val state: StateFlow<SyncState> = _state.asStateFlow()
 
     /** [folder] must be one the system doesn't copy to a new phone: each device needs a name of its own. */
     @Synchronized
@@ -173,19 +162,7 @@ object Sync {
     suspend fun now(): Boolean = turn.withLock {
         if (!_state.value.on) return true
         triedAt = System.currentTimeMillis()
-        val problem = try {
-            exchange(Drive { googleToken(_state.value.account, it) })
-            null
-        } catch (e: SignInNeeded) {
-            SyncProblem.SIGN_IN
-        } catch (e: Refused) {
-            System.err.println("Sync: HTTP ${e.code} ${e.message}")
-            SyncProblem.REFUSED
-        } catch (e: IOException) {
-            SyncProblem.OFFLINE
-        } catch (e: org.json.JSONException) {
-            SyncProblem.OFFLINE // a hotel's sign-in page, say, answering in Google's place
-        }
+        val problem = problemWith("Sync") { exchange(Drive { googleToken(access, _state.value.account, it) }) }
         if (problem != null) forgetFiles() // whatever went wrong, start from the whole folder next time
         _state.update { if (!it.on) it else it.copy(problem = problem, syncedAt = if (problem == null) System.currentTimeMillis() else it.syncedAt) }
         return problem == null
@@ -270,10 +247,9 @@ object Sync {
         if (_state.value.on && now - triedAt > 1_500) nudges.trySend(Unit)
     }
 
-    fun signingIn(yes: Boolean) = _state.update { it.copy(signingIn = yes) }
+    override fun signingIn(yes: Boolean) = _state.update { it.copy(signingIn = yes) }
 
-    /** The user has signed in. */
-    fun turnOn() {
+    override fun turnOn() {
         scope.launch {
             turn.withLock {
                 forgetFiles()
@@ -293,13 +269,13 @@ object Sync {
     }
 
     /** Stops here. Every device keeps the tasks it has, and what is in the Drive stays for the others. */
-    fun turnOff() {
+    override fun turnOff() {
         scope.launch {
             turn.withLock {
                 _state.value = SyncState()
                 joined = false
                 save()
-                forgetGoogle()
+                forgetGoogle(access)
             }
         }
     }

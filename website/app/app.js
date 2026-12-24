@@ -2,11 +2,12 @@ import { climb, paintScene, still } from '/assets/scene.js';
 import { openStore, listOn, laterThan, share, leftovers, repeatOf, repeatText, sceneOf, streak, bestStreak, focusByDay, duration, plus, week, weekStart, weekText, weekToShow, weekday, KEEP_DAYS, WEIGHTS, EVERY_DAY, MAX_NOTE, MAX_STEP, MAX_STEPS } from '/app/store.js';
 import { readPlan, describe, dayName, timeText } from '/app/quick.js';
 import { openSync } from '/app/sync.js';
+import { openCalendar, eventsOn, eventTime, isOver, isNow } from '/app/calendar.js';
 
 const $ = id => document.getElementById(id), root = document.documentElement;
 let storage;
 try { storage = localStorage; storage.getItem('uphill'); } catch { storage = { getItem: () => null, setItem() { throw Error('blocked'); } }; }
-const store = openStore(storage), sync = openSync(store, storage);
+const store = openStore(storage), sync = openSync(store, storage), calendar = openCalendar(storage);
 
 // ---------------------------------------------------------------- a tiny way to describe the page
 
@@ -57,7 +58,7 @@ const installed = navigator.standalone || matchMedia('(display-mode: standalone)
 const pages = { home, focus, climbs, settings };
 /** Which tasks Home lists; also how many days ahead each list begins. */
 const TODAY = 0, TOMORROW = 1, LATER = 2;
-let page = 'home', list = TODAY, draft = '', asTyped = false, opened = null, weight = 2, picked = null, custom = {}, month = store.today().slice(0, 7), day = store.today(), monday = weekStart(day), poster = false, wanted = null, seenWeek = '', prompt = null, hintClosed = false;
+let page = 'home', list = TODAY, draft = '', asTyped = false, opened = null, weight = 2, picked = null, custom = {}, month = store.today().slice(0, 7), day = store.today(), monday = weekStart(day), poster = false, wanted = null, allEvents = '', seenWeek = '', prompt = null, hintClosed = false;
 try { hintClosed = !!storage.getItem('uphill.hint'); seenWeek = storage.getItem('uphill.week') ?? ''; } catch { /* blocked */ }
 
 function go() {
@@ -90,6 +91,7 @@ function home(s) {
     old.length > 0 && h('section', { class: 'card', k: 'old' }, h('h2', null, `${old.length} unfinished from before`), h('p', { class: 'note' }, 'Bring them into today, or let them go.'),
       h('div', { class: 'pills' }, pill('Carry over', store.carryOver, true), pill('Let go', store.letGo))),
     h('div', { class: 'days', k: 'days' }, ['Today', 'Tomorrow', 'Later'].map((text, v) => h('button', { type: 'button', 'aria-pressed': String(list === v), onclick: () => { list = v; opened = null; render(); } }, text)), list !== LATER && h('span', null, `${tasks.length} of ${cap}`)),
+    list !== LATER && eventCard(on, today),
     !tasks.length && h('p', { class: 'empty', k: 'empty' }, list === LATER ? 'Nothing planned further ahead. Type a task with its day, like \u201CDentist Friday 10am\u201D.' : list ? `What should tomorrow start with? Add up to ${cap}.` : `What would make today a good day? Add up to ${cap}.`),
     h('ul', { id: 'tasks', k: 'tasks' }, tasks.map((t, i) => [list === LATER && t.date !== tasks[i - 1]?.date && h('li', { class: 'when', k: t.date }, dayName(t.date, today)), row(s, t, t.date, tasks)])),
     (list === LATER || tasks.length < cap) && h('form', { id: 'add', k: 'add', onsubmit: submit },
@@ -99,6 +101,15 @@ function home(s) {
     list !== LATER && tasks.length >= cap ? h('p', { class: 'under', k: 'under' }, list ? 'Tomorrow\u2019s hill is full.' : 'Today\u2019s hill is full. Finish these first.') : understood(s, on)
       ?? h('p', { class: 'under', k: 'under' }, list === LATER ? 'Say when, like \u201CFriday 10am\u201D or \u201CMarch 3\u201D.' : tasks.length < 2 ? 'Try \u201CGym tomorrow 6pm\u201D or \u201CRead every day\u201D.' : touch.matches ? 'Hold a task and drag to reorder it.' : 'Drag a task to reorder it.'),
   ];
+}
+/** What is on the user's calendar that day: at most three until the rest is asked for, as the tasks are what Home is about. */
+function eventCard(on, today) {
+  const events = eventsOn(calendar.state.events, on), now = on === today ? Date.now() : 0, coming = events.filter(e => !isOver(e, now)), short = coming.slice(0, 3), whole = allEvents === on;
+  if (!events.length) return null;
+  return h('section', { class: 'events', k: 'events', 'aria-label': 'Calendar' },
+    !short.length && !whole && h('p', null, 'Nothing more on your calendar today'),
+    h('ul', null, (whole ? events : short).map(e => h('li', { class: isOver(e, now) ? 'over' : isNow(e, now) ? 'on' : null }, h('span', null, e.title), h('small', null, isNow(e, now) ? 'Now' : eventTime(e, on))))),
+    events.length > short.length && h('button', { type: 'button', 'aria-expanded': String(whole), onclick: () => { allEvents = whole ? '' : on; render(); } }, whole ? 'Show less' : `Show all ${events.length}`));
 }
 /** What the line being typed will become, and the day it will be on. */
 function plan(on) {
@@ -347,7 +358,7 @@ function settings(s) {
     part('light', 'Scene light', 'Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.', choice('Scene light', [['LAMP', 'Warm lamp'], ['CLOCK', 'Follow the clock']], g.light, light => store.set({ light }))),
     part('cap', 'Tasks per day', null, number('dailyCap', [3, 5, 7, 10], g.dailyCap, 'tasks', 1, 99,
       g.dailyCap > 10 ? 'That\u2019s a lot for one day. A long list can leave you feeling overloaded, so 10 or fewer usually works better.' : 'A short list keeps the hill meaningful.')),
-    syncing(part),
+    syncing(part), eventSettings(part),
     part('copy', 'Your tasks', sync.state.on ? 'Your tasks are kept in this browser, with a copy in your Google Drive.' : 'Your tasks are kept in this browser only, and clearing its data deletes them, so save a copy now and then.',
       h('div', { class: 'pills' }, pill('Save a copy', saveCopy), !sync.state.on && pill('Restore a copy', () => $('file').click()), h('input', { id: 'file', k: 'file', type: 'file', accept: '.json,application/json', hidden: true, onchange: restore }))),
     !installed && (ios || prompt) && part('install', 'Install', ios ? 'Press Share in Safari, then Add to Home Screen. Uphill then opens like an app, also without internet. It starts its own list there: save a copy first and restore it there to bring your tasks along.' : null,
@@ -366,6 +377,17 @@ function syncing(part) {
     : !y.syncedAt ? 'Syncing' : minutes < 1 ? 'Synced just now' : minutes < 60 ? `Synced ${minutes} min ago` : 'Synced a while ago';
   return part('sync', 'Sync', null, h('div', { class: 'account' }, h('div', null, h('b', null, y.account || 'On'), h('p', { class: 'note', role: 'status' }, news)),
     y.problem === 'SIGN_IN' && pill('Sign in', signIn, true), pill('Turn off', sync.turnOff)));
+}
+const readsOnly = 'Shows today\u2019s and tomorrow\u2019s events above your tasks. Uphill only reads titles and times from your main calendar. It can\u2019t change anything there, and the events stay in this browser.';
+function eventSettings(part) {
+  const c = calendar.state, connect = () => { if (navigator.onLine === false) toast('Signing in needs the internet.'); else calendar.signIn(); };
+  if (!c.on) return (sync.state.ready || sync.state.on || c.signingIn) && part('calendar', 'Google Calendar', readsOnly,
+    h('div', { class: 'pills' }, c.signingIn ? h('span', { class: 'note' }, 'Connecting to Google') : pill('Connect Google Calendar', connect)));
+  const minutes = Math.floor((Date.now() - c.at) / 6e4), news = c.problem === 'SIGN_IN' ? 'Google wants you to sign in again.'
+    : c.problem === 'OFFLINE' ? 'Can\u2019t reach Google Calendar. You see your events as they were last time.' : c.problem === 'REFUSED' ? 'Google Calendar refused. Try turning it off and on again.'
+    : !c.at ? 'Getting your events' : minutes < 1 ? 'Updated just now' : minutes < 60 ? `Updated ${minutes} min ago` : 'Updated a while ago';
+  return part('calendar', 'Google Calendar', 'Turn it on once on each device where you want to see your events.', h('div', { class: 'account' }, h('div', null, h('b', null, c.account || 'On'), h('p', { class: 'note', role: 'status' }, news)),
+    c.problem === 'SIGN_IN' && pill('Sign in', connect, true), pill('Turn off', calendar.turnOff)));
 }
 function signIn() { if (navigator.onLine === false) toast('Signing in needs the internet.'); else sync.signIn(); }
 function saveCopy() { download(new Blob([store.save()], { type: 'application/json' }), `uphill-${store.today()}.json`); }
@@ -417,6 +439,7 @@ function keep() { if (!asked) { asked = true; navigator.storage?.persist?.().cat
 store.onChange(render);
 let told = '';
 sync.onChange(y => { const now = JSON.stringify({ ...y, syncedAt: Math.floor((Date.now() - y.syncedAt) / 6e4) }); if (now !== told) { told = now; if (page === 'settings') render(); } });
+calendar.onChange(() => { if (page === 'home' || page === 'settings') render(); });
 addEventListener('hashchange', go);
 addEventListener('resize', () => show(store.state));
 addEventListener('storage', () => store.refresh());
@@ -430,11 +453,11 @@ function tick() {
   if (f && !store.state.focus) { const t = store.state.tasks.find(t => t.id === f.taskId); if (t?.done) toast(`${t.title} is done.`); }
   if (last !== store.today()) { last = store.today(); list = TODAY; opened = null; render(); }
   else if (store.state.focus && page === 'focus') render();
-  else if (store.state.focus || ++beats % 20 === 0) show(store.state);
+  else if (store.state.focus || ++beats % 20 === 0) { show(store.state); if (page === 'home' && calendar.state.events.length) render(); }
 }
 setInterval(tick, 1000);
-if (new URLSearchParams(location.search).has('sync')) {
-  if (location.search.includes('no')) toast('Uphill isn\u2019t connected to Google. You can try again.');
+if (/[?&](sync|calendar)=/.test(location.search)) {
+  if (/=no\b/.test(location.search)) toast('Uphill isn\u2019t connected to Google. You can try again.');
   history.replaceState(null, '', '/app/' + location.hash);
 }
 go();

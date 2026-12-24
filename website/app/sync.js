@@ -94,34 +94,40 @@ export function join(s, others, now) {
 
 // ---------------------------------------------------------------- Google
 
-const DRIVE = 'https://www.googleapis.com', SIGN_IN = '/api/google';
-class SignInNeeded extends Error {}
-class Refused extends Error {}
+const GOOGLE = 'https://www.googleapis.com';
+export class SignInNeeded extends Error {}
+export class Refused extends Error {}
+export const problemOf = e => e instanceof SignInNeeded ? 'SIGN_IN' : e instanceof Refused ? 'REFUSED' : 'OFFLINE';
 
-let key = '', until = 0;
-const within = ms => AbortSignal.timeout?.(ms); // not on the oldest iPhones that can still run this
-async function token(rejected) {
-  if (key && key !== rejected && Date.now() < until) return key;
-  const response = await fetch(SIGN_IN, { method: 'POST', signal: within(15000) });
-  if (response.status === 401) throw new SignInNeeded();
-  if (!response.ok) throw Error('HTTP ' + response.status);
-  const got = await response.json();
-  if (!got.token) throw Error('No key');
-  key = got.token; until = Date.now() + ((got.seconds || 3600) - 60) * 1000;
-  return key;
-}
-async function call(method, path, type, body) {
-  for (let rejected; ;) {
-    const used = await token(rejected);
-    const response = await fetch(DRIVE + path, { method, body, cache: 'no-store', signal: within(20000), headers: { Authorization: 'Bearer ' + used, ...type && { 'Content-Type': type } } });
-    const text = await response.text(), code = response.status;
-    if (response.ok) return text;
-    if (code === 401) { if (rejected) throw new SignInNeeded(); rejected = used; continue; } // an hour is up; a fresh one will do
-    if (code === 404 || code === 429 || code >= 500 || text.includes('ateLimitExceeded')) throw Error('HTTP ' + code);
-    console.warn('Sync: HTTP', code, text.slice(0, 500));
-    throw new Refused();
+export const within = ms => AbortSignal.timeout?.(ms); // not on the oldest iPhones that can still run this
+/** Talks to one part of the user's Google account, with keys from `signIn`, this site's sign-in function. */
+export function openGoogle(signIn) {
+  let key = '', until = 0;
+  async function token(rejected) {
+    if (key && key !== rejected && Date.now() < until) return key;
+    const response = await fetch(signIn, { method: 'POST', signal: within(15000) });
+    if (response.status === 401) throw new SignInNeeded();
+    if (!response.ok) throw Error('HTTP ' + response.status);
+    const got = await response.json();
+    if (!got.token) throw Error('No key');
+    key = got.token; until = Date.now() + ((got.seconds || 3600) - 60) * 1000;
+    return key;
   }
+  async function call(method, path, type, body) {
+    for (let rejected; ;) {
+      const used = await token(rejected);
+      const response = await fetch(GOOGLE + path, { method, body, cache: 'no-store', signal: within(20000), headers: { Authorization: 'Bearer ' + used, ...type && { 'Content-Type': type } } });
+      const text = await response.text(), code = response.status;
+      if (response.ok) return text;
+      if (code === 401) { if (rejected) throw new SignInNeeded(); rejected = used; continue; } // an hour is up; a fresh one will do
+      if (code === 404 || code === 429 || code >= 500 || text.includes('ateLimitExceeded')) throw Error('HTTP ' + code);
+      console.warn('Google: HTTP', code, text.slice(0, 500));
+      throw new Refused();
+    }
+  }
+  return { token, call, forget: () => { key = ''; } };
 }
+const SIGN_IN = '/api/google', google = openGoogle(SIGN_IN), { call } = google;
 const drive = {
   async list() {
     const files = [];
@@ -198,7 +204,7 @@ export function openSync(store, storage) {
       triedAt = Date.now();
       let problem = null;
       try { await alone(async () => { if (load().on) await exchange(); }); }
-      catch (e) { problem = e instanceof SignInNeeded ? 'SIGN_IN' : e instanceof Refused ? 'REFUSED' : 'OFFLINE'; }
+      catch (e) { problem = problemOf(e); }
       running = null;
       if (problem) forget(); // whatever went wrong, start from the whole folder next time
       failures = problem ? failures + 1 : 0;
@@ -238,7 +244,7 @@ export function openSync(store, storage) {
     if (Date.now() - leftAt > 15 * 60000) return save({ leftAt: 0 });
     set({ signingIn: true });
     try {
-      key = ''; await token();
+      google.forget(); await google.token();
       save({ leftAt: 0, account: '', on: true, ...!load().on && { joined: false } });
       forget(); seen.clear(); failures = 0;
       set({ on: true, account: '', problem: null, syncedAt: 0, signingIn: false });
@@ -264,7 +270,7 @@ export function openSync(store, storage) {
       clearTimeout(timer);
       save({ on: false }); set({ on: false, account: '', problem: null, syncedAt: 0, ready: true });
       await running;
-      save({ joined: false, account: '' }); forget(); seen.clear(); key = '';
+      save({ joined: false, account: '' }); forget(); seen.clear(); google.forget();
       await fetch(SIGN_IN, { method: 'DELETE' }).catch(() => {});
     },
   };
