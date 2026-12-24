@@ -40,7 +40,9 @@ struct TaskFile {
 
     func tasks(on date: Date) -> [Task] {
         let day = Self.day(date)
-        return raw.compactMap {
+        // The user's own order, or else that of creation, as in the app's Task.place.
+        let place = { (t: [String: Any]) in t["rank"] as? Int ?? t["id"] as? Int ?? 0 }
+        return raw.sorted { (place($0), $0["id"] as? Int ?? 0) < (place($1), $1["id"] as? Int ?? 0) }.compactMap {
             guard $0["date"] as? String == day, let id = $0["id"] as? Int, let title = $0["title"] as? String else { return nil }
             return Task(id: id, title: title, weight: $0["weight"] as? Int ?? 2, done: $0["done"] as? Bool ?? false)
         }

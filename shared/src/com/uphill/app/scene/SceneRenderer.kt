@@ -10,6 +10,7 @@ import com.uphill.app.platform.fillPaint
 import com.uphill.app.platform.linearGradient
 import com.uphill.app.platform.radialGradient
 import com.uphill.app.platform.strokePaint
+import com.uphill.app.data.Scene
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -40,8 +41,8 @@ class SceneRenderer {
     private var geo: Geometry? = null
 
     fun draw(canvas: Canvas, w: Float, h: Float, f: Frame) {
-        val g = geo?.takeIf { it.w == w && it.h == h } ?: Geometry(w, h).also { geo = it }
-        val light = Light.at(f.hour, f.lamp)
+        val g = geo?.takeIf { it.w == w && it.h == h && it.scene == f.scene } ?: Geometry(w, h, f.scene).also { geo = it }
+        val light = Light.at(f.hour, f.lamp, f.scene)
 
         val s = g.sStart + (g.length - g.sStart) * f.progress.coerceIn(0f, 1f)
         val ground = g.pointAt(s)
@@ -56,6 +57,7 @@ class SceneRenderer {
 
         canvas.save(); canvas.translate(shift, 0f)
         drawSlope(canvas, g, light)
+        if (f.scene == Scene.SNOW) drawSnowCap(canvas, g, light)
         drawFlag(canvas, g, light, glow, f.progress)
         if (f.dust > 0.01f) drawDust(canvas, g, s, f.dust, light)
         val summit = f.progress >= 0.999f
@@ -63,6 +65,7 @@ class SceneRenderer {
         if (summit) drawSitting(canvas, g, center, light.figure)
         else drawClimber(canvas, g, s, center, f, light.figure)
         canvas.restore()
+        if (f.scene == Scene.SNOW) drawSnowfall(canvas, w, h, f, light)
 
         drawLayers(canvas, w, h, g, light, f)
         if (f.mist > 0f) drawMist(canvas, w, h, f)
@@ -139,6 +142,33 @@ class SceneRenderer {
         c.drawPath(path, stroke)
     }
 
+    /** Snow lying on the slope, deeper in some places than in others. */
+    private fun drawSnowCap(c: Canvas, g: Geometry, light: Light) {
+        val step = g.w / 140f
+        path.reset()
+        var x = -0.2f * g.w
+        path.moveTo(x, g.ridgeY(x))
+        while (x <= g.w * 1.2f) { path.lineTo(x, g.ridgeY(x)); x += step }
+        while (x >= -0.2f * g.w) {
+            val t = x / g.w
+            path.lineTo(x, g.ridgeY(x) + g.r * (0.3f + 0.12f * sin(t * 23f + 1f) + 0.08f * sin(t * 61f)))
+            x -= step
+        }
+        path.close()
+        fill.color = mix(mix(0xFFF3F7FC.toInt(), light.stops[2], 0.25f), NIGHT_PAPER, light.night * 0.45f)
+        c.drawPath(path, fill)
+    }
+
+    /** Flakes hang in the air, and fall while anything else moves. */
+    private fun drawSnowfall(c: Canvas, w: Float, h: Float, f: Frame, light: Light) {
+        fill.color = withAlpha(0xFFFFFFFF.toInt(), 0.75f - 0.3f * light.night)
+        rain.forEachIndexed { i, p ->
+            val y = ((p.y + f.time * (0.02f + 0.015f * (i % 3))) % 1f) * h
+            val x = p.x * w + sin(f.time * 0.6f + i) * w * 0.01f
+            c.drawCircle(x, y, min(w, h) * (0.0022f + 0.0013f * (i % 4)), fill)
+        }
+    }
+
     /** Stacked paper mountains in the foreground, back to front, each with contour lines and a shadow. */
     private fun drawLayers(c: Canvas, w: Float, h: Float, g: Geometry, light: Light, f: Frame) {
         val count = PAPER.size
@@ -153,6 +183,7 @@ class SceneRenderer {
                 layerPath.lineTo(x, g.layerY(x, i)); x += w / 120f
             }
             layerPath.lineTo(w * 1.25f, h * 1.1f); layerPath.close()
+            addPlants(g, i, f.scene)
 
             // Shadow cast on the layer behind.
             c.save(); c.translate(w * 0.004f, w * 0.012f)
@@ -197,6 +228,53 @@ class SceneRenderer {
             if (i == 1) drawCairns(c, g, f.cairns, mix(color, 0xFFFFFFFF.toInt(), 0.55f))
             c.restore()
         }
+    }
+
+    /** Pines or cacti, cut from the same sheet as layer [i]. None on the one that carries the cairns. */
+    private fun addPlants(g: Geometry, i: Int, scene: Scene) {
+        if (scene == Scene.MOUNTAIN || i == 1 || i > 4) return
+        val pines = scene != Scene.DESERT
+        val spacing = g.w * if (scene == Scene.FOREST) 0.06f + 0.016f * i else 0.17f + 0.05f * i
+        var k = 0
+        var x = -0.2f * g.w
+        while (x < g.w * 1.2f) {
+            // Irregular, yet the same on every frame.
+            val chance = abs(sin((k * 12.9898f + i * 78.233f)) * 43758.547f) % 1f
+            val px = x + spacing * (chance - 0.5f) * 0.8f
+            val size = g.rise * (if (pines) 0.085f + 0.02f * i else 0.075f + 0.018f * i) * (0.75f + 0.5f * chance)
+            if (scene == Scene.FOREST || chance > 0.3f) if (pines) addPine(px, g.layerY(px, i), size) else addCactus(px, g.layerY(px, i), size * 0.8f)
+            x += spacing
+            k++
+        }
+    }
+
+    // Both run the same way round as the layer itself, so they join it instead of cutting holes in it.
+    private fun addPine(x: Float, y: Float, size: Float) {
+        for (tier in 0 until 3) {
+            val foot = y + size * 0.08f - size * 0.27f * tier
+            val half = size * (0.27f - 0.06f * tier)
+            layerPath.moveTo(x - half, foot); layerPath.lineTo(x, foot - size * 0.5f); layerPath.lineTo(x + half, foot); layerPath.close()
+        }
+    }
+
+    private fun addCactus(x: Float, y: Float, size: Float) {
+        addPost(x, y + size * 0.1f, y - size, size * 0.11f)
+        addPost(x - size * 0.34f, y - size * 0.36f, y - size * 0.72f, size * 0.08f)
+        addPost(x + size * 0.34f, y - size * 0.5f, y - size * 0.9f, size * 0.08f)
+        // The elbows of the two arms.
+        addBar(x - size * 0.4f, x, y - size * 0.36f, size * 0.075f)
+        addBar(x, x + size * 0.4f, y - size * 0.5f, size * 0.075f)
+    }
+
+    /** An upright with a rounded top. */
+    private fun addPost(x: Float, bottom: Float, top: Float, half: Float) {
+        layerPath.moveTo(x - half, bottom)
+        for (a in 0..8) layerPath.lineTo(x - half * cos(PI.toFloat() * a / 8), top + half - half * sin(PI.toFloat() * a / 8))
+        layerPath.lineTo(x + half, bottom); layerPath.close()
+    }
+
+    private fun addBar(from: Float, to: Float, y: Float, half: Float) {
+        layerPath.moveTo(from, y + half); layerPath.lineTo(from, y - half); layerPath.lineTo(to, y - half); layerPath.lineTo(to, y + half); layerPath.close()
     }
 
     private fun drawCairns(c: Canvas, g: Geometry, count: Int, color: Int) {
@@ -248,7 +326,8 @@ class SceneRenderer {
         pts.forEachIndexed { k, p -> if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
         path.close()
 
-        val body = mix(light.slope, light.stops[2], 0.2f)
+        // In the snow it is a big snowball.
+        val body = if (light.scene == Scene.SNOW) mix(0xFF9DB2CF.toInt(), light.slope, 0.25f + 0.35f * light.night) else mix(light.slope, light.stops[2], 0.2f)
         // Rim light: a lit outline, then the body shifted away from the light hides its far side.
         fill.color = mix(light.stops[1], body, 0.35f)
         c.drawPath(path, fill)
@@ -397,7 +476,7 @@ class SceneRenderer {
         }
         fill.shader = null
         val drizzle = ((f.mist - 0.5f) * 2f).coerceIn(0f, 1f)
-        if (drizzle > 0f) {
+        if (drizzle > 0f && f.scene != Scene.SNOW) {
             stroke.color = withAlpha(0xFFD8CFC4.toInt(), 0.22f * drizzle)
             stroke.strokeWidth = w / 540f
             rain.forEach { p ->
@@ -413,7 +492,7 @@ class SceneRenderer {
     // ---------------------------------------------------------------- geometry
 
     /** The slope: a curve from the bottom left to a summit on the right, sampled by arc length. */
-    private class Geometry(val w: Float, val h: Float) {
+    private class Geometry(val w: Float, val h: Float, val scene: Scene) {
         val r = min(w, h) * 0.075f
         // On a tall phone the climb sits mid-screen, clear of the dock; in a squarer frame
         // (the app's lightbox, tablets) it fills the frame.
@@ -476,6 +555,8 @@ class SceneRenderer {
             val t = x / w
             val k = i + 1
             val base = curveY(x) + (h - curveY(x)) * (0.14f * k) + rise * (0.05f + 0.035f * k)
+            // Dunes: long smooth waves instead of crags.
+            if (scene == Scene.DESERT) return base - rise * (0.05f + 0.01f * k) * (0.6f * sin(t * (4f + k) + k * 1.7f) + 0.3f * sin(t * (9f + k) + k * 2.9f))
             val n = 0.5f * sin(t * (5f + k) + k * 1.7f) +
                 0.3f * sin(t * (13f + 2 * k) + k * 2.9f) +
                 0.35f * abs(sin(t * (27f + 3 * k) + k * 0.7f))
@@ -511,9 +592,9 @@ class SceneRenderer {
 
     /**
      * The light: five gradient stops from the bright centre outwards, plus the slope and figure
-     * colours. LAMP is the warm lightbox; with the clock it moves through dawn, day, dusk and night.
+     * colours. The lamp is the lightbox, in each scene's own colours; with the clock it moves through dawn, day, dusk and night.
      */
-    private class Light(val stops: IntArray, val slope: Int, val figure: Int, val night: Float) {
+    private class Light(val stops: IntArray, val slope: Int, val figure: Int, val night: Float, val scene: Scene = Scene.MOUNTAIN) {
         /** The backdrop colour at [d] glow radii from the light's centre. */
         fun skyAt(d: Float): Int {
             if (d >= 1f) return stops[4]
@@ -522,7 +603,7 @@ class SceneRenderer {
         }
 
         fun paper(i: Int): Int {
-            val base = PAPER[i]
+            val base = papers(scene)[i]
             val tinted = mix(base, stops[2], 0.12f)
             return mix(tinted, NIGHT_PAPER, night * 0.6f)
         }
@@ -551,8 +632,28 @@ class SceneRenderer {
             private val hours = floatArrayOf(0f, 4.5f, 6.5f, 9f, 16f, 18.5f, 20.5f, 24f)
             private val keys = arrayOf(NIGHT, NIGHT, DAWN, DAY, DAY, DUSK, NIGHT, NIGHT)
 
-            fun at(hour: Float, lamp: Boolean): Light {
-                if (lamp) return LAMP
+            private val SNOW_LAMP = Light(
+                intArrayOf(0xFFFFFAEE.toInt(), 0xFFFFE3B8.toInt(), 0xFFA9BEDC.toInt(), 0xFF3E587F.toInt(), 0xFF0C1526.toInt()),
+                0xFF15233A.toInt(), 0xFF0A101C.toInt(), 0f, Scene.SNOW,
+            )
+            private val DESERT_LAMP = Light(
+                intArrayOf(0xFFFFF3D2.toInt(), 0xFFFFCB7A.toInt(), 0xFFEE7440.toInt(), 0xFF96292A.toInt(), 0xFF240810.toInt()),
+                0xFF2A0D0A.toInt(), 0xFF140504.toInt(), 0f, Scene.DESERT,
+            )
+            private val FOREST_LAMP = Light(
+                intArrayOf(0xFFFFFCE0.toInt(), 0xFFF1E58C.toInt(), 0xFF9DB557.toInt(), 0xFF2F5A3C.toInt(), 0xFF07150F.toInt()),
+                0xFF0B1D13.toInt(), 0xFF050E09.toInt(), 0f, Scene.FOREST,
+            )
+
+            fun lamp(scene: Scene) = when (scene) {
+                Scene.MOUNTAIN -> LAMP
+                Scene.SNOW -> SNOW_LAMP
+                Scene.DESERT -> DESERT_LAMP
+                Scene.FOREST -> FOREST_LAMP
+            }
+
+            fun at(hour: Float, lamp: Boolean, scene: Scene): Light {
+                if (lamp) return lamp(scene)
                 val h = ((hour % 24f) + 24f) % 24f
                 var i = 0
                 while (i < hours.size - 2 && h >= hours[i + 1]) i++
@@ -562,7 +663,7 @@ class SceneRenderer {
                 return Light(
                     IntArray(5) { mix(a.stops[it], b.stops[it], t) },
                     mix(a.slope, b.slope, t), mix(a.figure, b.figure, t),
-                    a.night + (b.night - a.night) * t,
+                    a.night + (b.night - a.night) * t, scene,
                 )
             }
         }
@@ -590,6 +691,26 @@ class SceneRenderer {
             0xFF3A1E0F.toInt(), 0xFF59361E.toInt(), 0xFF7E5F47.toInt(),
             0xFFA29181.toInt(), 0xFFC3B9AE.toInt(), 0xFFDCD5CB.toInt(),
         )
+        private val SNOW_PAPER = intArrayOf(
+            0xFF3C5474.toInt(), 0xFF5F7C9F.toInt(), 0xFF8AA5C4.toInt(),
+            0xFFB4C8DE.toInt(), 0xFFD5E1EE.toInt(), 0xFFEDF3F9.toInt(),
+        )
+        private val DESERT_PAPER = intArrayOf(
+            0xFF5E2217.toInt(), 0xFF87391F.toInt(), 0xFFAE5A30.toInt(),
+            0xFFCC814A.toInt(), 0xFFE2A970.toInt(), 0xFFF0CD9F.toInt(),
+        )
+        private val FOREST_PAPER = intArrayOf(
+            0xFF16351F.toInt(), 0xFF24502F.toInt(), 0xFF3D6D42.toInt(),
+            0xFF66905E.toInt(), 0xFF96B386.toInt(), 0xFFC6D5B4.toInt(),
+        )
+
+        private fun papers(scene: Scene) = when (scene) {
+            Scene.MOUNTAIN -> PAPER
+            Scene.SNOW -> SNOW_PAPER
+            Scene.DESERT -> DESERT_PAPER
+            Scene.FOREST -> FOREST_PAPER
+        }
+
         private val NIGHT_PAPER = 0xFF1A2036.toInt()
 
         fun mix(a: Int, b: Int, t: Float): Int {

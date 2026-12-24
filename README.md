@@ -38,15 +38,19 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
   the boulder up in front of you.
 - **Repeat**: press **⋯** on a task and pick the days it comes back, or **Every day**. Skip one day or stop at any time.
 - **Tomorrow**: switch from **Today** to **Tomorrow** above the list to plan ahead. Those tasks are there when the day begins.
+- **Order and names**: drag a task to move it (on a phone, hold it first). Press **⋯** to rename it.
 - **Reminders**: press **⋯** on a task and pick a time, or turn on one **Evening nudge** in Settings for days that aren't finished.
   On Windows they come while Uphill is open.
 - **Climbs**: a calendar of the days you finished, with your streaks and focus time.
 - **Focus**: pick a task and a length (up to three hours); the climber pushes slowly while the ring
   timer runs, and the task completes when it ends.
+- **Scenes**: Mountain, Snow, Desert or Forest, in the app, on the wallpaper and on the widget.
 - **Settings**: light or dark mode, warm lamp or light that follows the clock, focus length, tasks per day, and the
   live wallpaper on or off.
 - **Desktop**: a wide window fills one side with the scene; a narrow one looks like the phone app. New task is
   Cmd+N on a Mac and Ctrl+N on Windows.
+- **AI assistants** (Mac and Windows): **Settings > AI assistants > Connect Claude app** lets Claude read and change your tasks when you
+  ask it to. It is off until you connect it, and what Claude reads goes to Anthropic. Other apps that speak MCP can start `Uphill --mcp`.
 - **Live wallpaper** (Mac): **Settings > Set as wallpaper** puts the climb behind your desktop icons on every
   display. Your own wallpaper isn't changed; it is back as soon as you turn this off or quit Uphill.
   **Lock screen**, once that is on, also shows a still picture of the climb there. That one does replace your Mac's

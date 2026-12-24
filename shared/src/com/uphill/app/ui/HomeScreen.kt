@@ -1,32 +1,15 @@
 package com.uphill.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
-import com.uphill.app.data.Repeat
-import com.uphill.app.data.repeatOf
-import com.uphill.app.data.timeText
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
-import java.time.DayOfWeek
-import java.time.LocalTime
-import java.time.format.TextStyle
-import java.util.Locale
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -41,6 +24,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -48,9 +37,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,9 +50,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -68,15 +66,24 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.uphill.app.data.AppState
+import com.uphill.app.data.Repeat
 import com.uphill.app.data.Task
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.Weight
+import com.uphill.app.data.repeatOf
+import com.uphill.app.data.timeText
 import com.uphill.app.platform.rememberFeedback
 import com.uphill.app.scene.SceneModel
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Today's tasks, or tomorrow's. The scene is always today's. [showScene] is false when the scene has its own pane beside this one. */
 @Composable
@@ -98,7 +105,12 @@ fun HomeScreen(
     val target = SceneModel.target(state)
     val cap = state.settings.dailyCap
 
-    LazyColumn(Modifier.fillMaxSize().background(P.bg), contentPadding = contentPadding) {
+    val list = rememberLazyListState()
+    val sorter = remember(day) { Sorter(list) }
+    // While one is dragged the list shows its new place, but only letting go makes it so.
+    val shown = sorter.order?.let { order -> tasks.sortedBy { t -> order.indexOf(t.id).takeIf { it >= 0 } ?: Int.MAX_VALUE } } ?: tasks
+
+    LazyColumn(Modifier.fillMaxSize().background(P.bg), state = list, contentPadding = contentPadding) {
         item {
             ScreenHeader("Today", today.format(DateTimeFormatter.ofPattern("EEEE, MMMM d"))) {
                 if (showScene && target.streak > 0) {
@@ -150,9 +162,14 @@ fun HomeScreen(
                 )
             }
         }
-        items(tasks, key = { it.id }) { task ->
+        items(shown, key = { it.id }) { task ->
+            val unfinished = shown.filter { !it.done }.map { it.id }
+            val dragged = sorter.dragged == task.id
             // A ticked task slides down to the finished ones instead of jumping there.
-            Column(Modifier.animateItem()) {
+            Column(
+                (if (dragged) Modifier.zIndex(1f).graphicsLayer { translationY = sorter.lift(task.id) }.background(P.surface) else Modifier.animateItem())
+                    .then(if (task.done || unfinished.size < 2 || opened == task.id) Modifier else Modifier.sortable(sorter, task.id, unfinished) { opened = null }),
+            ) {
                 val open = opened == task.id
                 TaskRow(
                     task, state.repeatOf(task)?.days ?: 0, focusing = state.focus?.taskId == task.id, planned = planning, open = open,
@@ -168,7 +185,8 @@ fun HomeScreen(
         item {
             if (tasks.size < cap) AddTask(
                 addFocus, day,
-                hint = if (tasks.isEmpty()) null else if (M.desktop) "To repeat a task or move it to another day, point at it and click \u22EF." else "Tap \u22EF to repeat a task or move it to another day.",
+                hint = if (tasks.isEmpty()) null else if (M.desktop) "Drag a task to reorder it. To rename, repeat or move it, point at it and click \u22EF."
+                else "Hold a task and drag to reorder it. Tap \u22EF to rename, repeat or move it.",
             )
             else Text(
                 if (planning) "Tomorrow's hill is full." else "Today's hill is full. Finish these first.",
@@ -215,6 +233,7 @@ private fun TaskOptions(task: Task, days: Int, planned: Boolean, canMove: Boolea
             .clip(RoundedCornerShape(16.dp)).background(P.surface).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        TitleField(task)
         if (!task.done) Segmented(Weight.entries, task.weight, { it.label }, { TaskStore.setWeight(task.id, it) })
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Repeat", style = Type.body, color = P.text, modifier = Modifier.weight(1f))
@@ -250,6 +269,28 @@ private fun TaskOptions(task: Task, days: Int, planned: Boolean, canMove: Boolea
             }
         }
     }
+}
+
+/** The task's name, to change. It counts once the field is left, by pressing Enter or closing the options. */
+@Composable
+private fun TitleField(task: Task) {
+    var title by remember(task.title) { mutableStateOf(task.title) }
+    val focusManager = LocalFocusManager.current
+    val latest by rememberUpdatedState(title)
+    DisposableEffect(task.id) { onDispose { TaskStore.setTitle(task.id, latest) } }
+    BasicTextField(
+        value = title,
+        onValueChange = { title = it },
+        singleLine = true,
+        textStyle = Type.body.copy(color = P.text, fontWeight = FontWeight.Bold),
+        cursorBrush = SolidColor(P.text),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(M.corner)).background(P.surfaceStrong)
+            .padding(horizontal = 14.dp, vertical = if (M.desktop) 10.dp else 13.dp)
+            .semantics { contentDescription = "Task name" }
+            .onFocusChanged { if (!it.isFocused) if (title.isBlank()) title = task.title else TaskStore.setTitle(task.id, title) },
+    )
 }
 
 /** Today's climb in large type over the foot of a full-height scene. */

@@ -55,8 +55,9 @@ import kotlinx.coroutines.withContext
 
 private val VERSION = System.getProperty("uphill.version") ?: "dev"
 
-fun main() {
+fun main(args: Array<String>) {
     val folder = dataFolder()
+    if ("--mcp" in args) return serveAssistant(folder, VERSION)
     folder.mkdirs()
     // Two copies would overwrite each other's tasks. The lock is held until the process ends.
     if (lock(folder) == null) {
@@ -96,6 +97,7 @@ fun main() {
             if (wallpaper) open = false else exitApplication()
         }
 
+        LaunchedEffect(Unit) { withContext(Dispatchers.IO) { AssistantLink(folder).watch() } }
         remember { prepareUpdates(folder) { close(); exitApplication() } }
 
         if (IS_MAC) {
@@ -164,6 +166,7 @@ fun main() {
                         if (IS_MAC) {
                             WallpaperSettings(wallpaper, state.settings.lockScreen)
                         }
+                        AssistantSettings()
                     },
                     widgetSettings = { if (IS_MAC) MacWidgetSettings(state) },
                 )
@@ -239,11 +242,19 @@ private class WindowPlacementFile(private val file: File) {
 
 private var held: FileLock? = null
 
+/** Null while another process has it. Closing it lets go. */
+internal fun tryLock(folder: File): FileLock? {
+    val file = runCatching { RandomAccessFile(File(folder, "lock"), "rw") }.getOrNull() ?: return null
+    val lock = runCatching { file.channel.tryLock() }.getOrNull()
+    if (lock == null) file.close()
+    return lock
+}
+
 private fun lock(folder: File): FileLock? {
     // The Mac widget holds it too, for the moment it takes to tick a task while the app is closed.
     for (attempt in 0 until 5) {
         if (attempt > 0) Thread.sleep(150)
-        held = runCatching { RandomAccessFile(File(folder, "lock"), "rw").channel.tryLock() }.getOrNull()
+        held = tryLock(folder)
         if (held != null) break
     }
     return held

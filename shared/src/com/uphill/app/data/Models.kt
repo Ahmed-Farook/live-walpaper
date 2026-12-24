@@ -20,12 +20,16 @@ data class Task(
     /** The day the task belongs to, ISO yyyy-MM-dd. A new day starts empty without any midnight job. */
     val date: String,
     val done: Boolean = false,
-    /** When its day, weight or time last changed, and when it was last ticked or unticked. Syncing keeps the later one. */
+    /** When its name, day, weight, time or place last changed, and when it was last ticked or unticked. Syncing keeps the later one. */
     val changedAt: Long = 0,
     val tickedAt: Long = 0,
     /** When to remind of it, in minutes since midnight; -1 for never. */
     val time: Int = -1,
-)
+    /** Its place in the day's list once the user has moved it. Until then that is the order of creation, which [id] tells. */
+    val rank: Long = 0,
+) {
+    val place: Long get() = if (rank > 0) rank else id
+}
 
 /** A running focus timer on one task. The task is completed when the timer runs out. */
 data class FocusSession(
@@ -37,6 +41,9 @@ data class FocusSession(
         ((now - startedAt).toFloat() / (endsAt - startedAt).coerceAtLeast(1)).coerceIn(0f, 1f)
 }
 
+/** Where the climb takes place. */
+enum class Scene(val label: String) { MOUNTAIN("Mountain"), SNOW("Snow"), DESERT("Desert"), FOREST("Forest") }
+
 /** How the scene is lit: a fixed warm lamp like a paper lightbox, or light that follows the clock. */
 enum class LightMode { LAMP, CLOCK }
 
@@ -46,6 +53,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val light: LightMode = LightMode.LAMP,
+    val scene: Scene = Scene.MOUNTAIN,
     val focusMinutes: Int = 25,
     val dailyCap: Int = MAX_TASKS_PER_DAY,
     /** Mac only: show the live scene behind the desktop icons. Android asks the system instead. */
@@ -70,7 +78,7 @@ data class AppState(
     val focus: FocusSession? = null,
     /** Deleted tasks and when, so that syncing doesn't bring them back. */
     val gone: Map<Long, Long> = emptyMap(),
-    /** When the settings that all devices share, the light and the daily cap, last changed. */
+    /** When the settings that all devices share, the scene, its light and the daily cap, last changed. */
     val settingsAt: Long = 0,
     /** What comes back by itself, and on which days of the week. */
     val repeats: List<Repeat> = emptyList(),
@@ -79,7 +87,7 @@ data class AppState(
 ) {
     fun tasksOn(day: LocalDate): List<Task> {
         val key = day.toString()
-        return tasks.filter { it.date == key }
+        return tasks.filter { it.date == key }.sortedWith(compareBy({ it.place }, { it.id }))
     }
 
     /** The day's tasks as every list shows them: what is left to do first, then what is done. */

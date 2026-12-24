@@ -2,6 +2,7 @@ package com.uphill.app.scene
 
 import com.uphill.app.data.AppState
 import com.uphill.app.data.LightMode
+import com.uphill.app.data.Scene
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.math.min
@@ -22,6 +23,7 @@ data class SceneTarget(
     val streak: Int,
     /** True: a fixed warm lamp lights the scene. False: the light follows the clock. */
     val lamp: Boolean,
+    val scene: Scene = Scene.MOUNTAIN,
 )
 
 object SceneModel {
@@ -59,6 +61,7 @@ object SceneModel {
             cairns = cairns,
             streak = state.streak(today),
             lamp = state.settings.light == LightMode.LAMP,
+            scene = state.settings.scene,
         )
     }
 }
@@ -80,4 +83,5 @@ data class Frame(
     /** Drives drifting mist and rain. */
     val time: Float = 0f,
     val lamp: Boolean = true,
+    val scene: Scene = Scene.MOUNTAIN,
 )

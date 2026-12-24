@@ -26,7 +26,15 @@ enum class WidgetTheme(val label: String, val hour: Float) {
         }
 
     companion object {
-        /** For the warm lamp, which shines the same all day. */
+        /** For the lamp, which shines the same all day but in each scene's own colours. */
+        fun lamp(scene: Scene): WidgetPalette = when (scene) {
+            Scene.MOUNTAIN -> LAMP
+            Scene.SNOW -> WidgetPalette(0x17243A, 0xEEF4FC, 0xA9C8F0)
+            Scene.DESERT -> WidgetPalette(0x35120C, 0xFFEBD6, 0xFFA35C)
+            Scene.FOREST -> WidgetPalette(0x10231A, 0xEDF5E6, 0xB4D46A)
+        }
+
+        /** The mountain's. */
         val LAMP = WidgetPalette(0x140C07, 0xF7EEE1, 0xF2A33A)
 
         /** The time of day the scene shows at [hour]. */
@@ -41,7 +49,7 @@ enum class WidgetTheme(val label: String, val hour: Float) {
 
 /** What the widget wears at [hour] of the day. */
 fun Settings.widgetPalette(hour: Int): WidgetPalette = when (widgetTheme) {
-    WidgetTheme.AUTO -> if (light == LightMode.LAMP) WidgetTheme.LAMP else WidgetTheme.at(hour).palette
+    WidgetTheme.AUTO -> if (light == LightMode.LAMP) WidgetTheme.lamp(scene) else WidgetTheme.at(hour).palette
     WidgetTheme.CUSTOM -> widgetCustom
     else -> widgetTheme.palette
 }

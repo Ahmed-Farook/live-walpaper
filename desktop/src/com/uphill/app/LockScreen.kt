@@ -65,7 +65,7 @@ class LockScreen(dataFolder: File, private val wallpaper: SystemWallpaper = MacD
     private fun redraw(state: AppState) {
         val target = SceneModel.target(state)
         val look = listOf(
-            LocalDate.now(), (target.progress * 20).toInt(), target.total, target.done, target.cairns, target.focusing,
+            LocalDate.now(), (target.progress * 20).toInt(), target.total, target.done, target.cairns, target.focusing, target.scene,
             (target.mist * 4).toInt(), target.lamp, if (target.lamp) 0 else (target.hour * 2).toInt(),
         )
         if (look == drawn) return

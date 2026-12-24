@@ -1,20 +1,32 @@
 package com.uphill.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.uphill.app.data.AppState
 import com.uphill.app.data.COMFORTABLE_TASKS_PER_DAY
 import com.uphill.app.data.LightMode
+import com.uphill.app.data.Scene
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.ThemeMode
 import com.uphill.app.platform.SYNC_AVAILABLE
@@ -36,6 +48,7 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
         // The wallpaper is a computer's most hidden feature, so it comes early there.
         if (M.desktop) extras()
 
+        Group("Scene") { SceneChoice(state) }
         Group("Scene light", "Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.") {
             Segmented(
                 listOf(LightMode.LAMP, LightMode.CLOCK), settings.light,
@@ -61,6 +74,25 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
         if (!M.desktop) extras()
         widget()
         VersionRow(version)
+    }
+}
+
+/** Each scene as it would look right now, today's boulder included. */
+@Composable
+private fun SceneChoice(state: AppState) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Scene.entries.forEach { scene ->
+            val on = scene == state.settings.scene
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).selectable(on, role = Role.RadioButton) { TaskStore.setScene(scene) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).border(2.dp, if (on) P.text else Color.Transparent, RoundedCornerShape(16.dp)).padding(4.dp)) {
+                    SceneView(state.copy(settings = state.settings.copy(scene = scene)), Modifier.matchParentSize().clip(RoundedCornerShape(12.dp)))
+                }
+                Text(scene.label, style = Type.label, color = if (on) P.text else P.textSecondary, maxLines = 1, modifier = Modifier.padding(vertical = 6.dp))
+            }
+        }
     }
 }
 

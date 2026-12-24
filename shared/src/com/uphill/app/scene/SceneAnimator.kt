@@ -55,6 +55,7 @@ class SceneAnimator {
             parallax = parallax,
             time = time,
             lamp = target.lamp,
+            scene = target.scene,
         )
         return frame to (moving || dust > 0f || target.focusing)
     }

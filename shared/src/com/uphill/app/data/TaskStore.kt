@@ -55,6 +55,18 @@ object TaskStore {
         }
     }
 
+    /** For another process while the app is closed: opens the saved tasks, makes [change] and saves them. The caller holds the app's lock. */
+    @Synchronized
+    fun <T> visit(folder: File, change: () -> T): T {
+        folder.mkdirs()
+        file = File(folder, "uphill.json")
+        _state.value = load()
+        settled = null
+        settle()
+        val before = _state.value
+        return change().also { if (_state.value != before) save() }
+    }
+
     /** Writes the latest state now. The desktop app calls it on quit, when a background save may be pending. */
     @Synchronized
     fun save() {
@@ -125,6 +137,27 @@ object TaskStore {
         s.copy(tasks = s.tasks.filterNot { it.id == id }, focus = s.focus?.takeUnless { it.taskId == id })
     }
 
+    /** Renames a task, and the ones to come if it repeats. */
+    fun setTitle(id: Long, title: String) = update { s ->
+        val clean = title.trim()
+        if (clean.isEmpty()) return@update s
+        val repeat = s.tasks.firstOrNull { it.id == id }?.let(s::repeatOf)
+        s.copy(
+            tasks = s.tasks.map { if (it.id == id) it.copy(title = clean) else it },
+            repeats = s.repeats.map { if (it.id == repeat?.id) it.copy(title = clean) else it },
+        )
+    }
+
+    /** Puts tasks of one day in the order of [ids]. They trade places among themselves, so any others stay where they are. */
+    fun arrange(ids: List<Long>) = update { s ->
+        val moving = s.tasks.filter { it.id in ids }
+        // Two devices may have given the same place to two tasks, which would leave nothing to trade.
+        var last = 0L
+        val places = moving.map { it.place }.sorted().map { place -> maxOf(place, last + 1).also { last = it } }
+        val ranks = ids.filter { id -> moving.any { it.id == id } }.zip(places).toMap()
+        s.copy(tasks = s.tasks.map { t -> ranks[t.id]?.takeIf { it != t.place }?.let { t.copy(rank = it) } ?: t })
+    }
+
     fun setWeight(id: Long, weight: Weight) = update { s ->
         val repeat = s.tasks.firstOrNull { it.id == id }?.let(s::repeatOf)
         s.copy(
@@ -167,6 +200,8 @@ object TaskStore {
     fun stopFocus() = update { it.copy(focus = null) }
 
     fun setLight(light: LightMode) = update { it.copy(settings = it.settings.copy(light = light)) }
+
+    fun setScene(scene: Scene) = update { it.copy(settings = it.settings.copy(scene = scene)) }
 
     fun setFocusMinutes(minutes: Int) = update { it.copy(settings = it.settings.copy(focusMinutes = minutes)) }
 
@@ -223,7 +258,7 @@ object TaskStore {
         val now = System.currentTimeMillis()
         val old = before.tasks.associateBy { it.id }
         val left = after.tasks.map { it.id }.toSet()
-        val shared = before.settings.light != after.settings.light || before.settings.dailyCap != after.settings.dailyCap
+        val shared = before.settings.light != after.settings.light || before.settings.dailyCap != after.settings.dailyCap || before.settings.scene != after.settings.scene
         val repeated = before.repeats.associateBy { it.id }
         val session = before.focus?.takeIf { it != after.focus }
         val minutes = session?.let { (minOf(now, it.endsAt) - it.startedAt) / 60_000 }?.toInt() ?: 0
@@ -236,7 +271,7 @@ object TaskStore {
             tasks = after.tasks.map { t ->
                 val was = old[t.id] ?: return@map t.copy(changedAt = now, tickedAt = now)
                 t.copy(
-                    changedAt = if (t.date != was.date || t.weight != was.weight || t.time != was.time) maxOf(now, was.changedAt + 1) else was.changedAt,
+                    changedAt = if (t.copy(done = was.done) != was) maxOf(now, was.changedAt + 1) else was.changedAt,
                     tickedAt = if (t.done != was.done) maxOf(now, was.tickedAt + 1) else was.tickedAt,
                 )
             },
@@ -296,6 +331,7 @@ object TaskStore {
             Settings(
                 theme = runCatching { ThemeMode.valueOf(it.optString("theme")) }.getOrDefault(plain.theme),
                 light = runCatching { LightMode.valueOf(it.optString("light")) }.getOrDefault(LightMode.LAMP),
+                scene = Scene.entries.firstOrNull { scene -> scene.name == it.optString("scene") } ?: plain.scene,
                 focusMinutes = it.optInt("focusMinutes", 25),
                 dailyCap = it.optInt("dailyCap", MAX_TASKS_PER_DAY),
                 desktopWallpaper = it.optBoolean("desktopWallpaper"),
@@ -330,6 +366,7 @@ object TaskStore {
                     put("date", t.date); put("done", t.done)
                     put("changedAt", t.changedAt); put("tickedAt", t.tickedAt)
                     if (t.time >= 0) put("time", t.time)
+                    if (t.rank > 0) put("rank", t.rank)
                 })
             }
         })
@@ -341,6 +378,7 @@ object TaskStore {
         put("settings", JSONObject().apply {
             put("theme", s.settings.theme.name)
             put("light", s.settings.light.name)
+            put("scene", s.settings.scene.name)
             put("focusMinutes", s.settings.focusMinutes)
             put("dailyCap", s.settings.dailyCap)
             put("desktopWallpaper", s.settings.desktopWallpaper)

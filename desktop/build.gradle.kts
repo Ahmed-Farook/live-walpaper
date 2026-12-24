@@ -1,3 +1,4 @@
+import java.time.Duration
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -7,7 +8,7 @@ plugins {
 }
 
 // -PappVersion=1.0.0 builds an "old" app, to see the update banner.
-val appVersion = providers.gradleProperty("appVersion").getOrElse("1.11.0")
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.12.0")
 
 // For tests only. -PupdateFeed=http://localhost:8000/update.json installs updates from there; -PtestCopy=x
 // makes a Mac app with an identity, tasks and widget of its own, to run beside the real one.
@@ -29,7 +30,10 @@ sourceSets.main {
 
 sourceSets.test { kotlin.setSrcDirs(listOf("test")) }
 // The app has one task list per process, so tests that use it must not share one.
-tasks.withType<Test> { setForkEvery(1) }
+tasks.withType<Test> {
+    setForkEvery(1)
+    timeout = Duration.ofMinutes(10)
+}
 
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 java { targetCompatibility = JavaVersion.VERSION_17; sourceCompatibility = JavaVersion.VERSION_17 }

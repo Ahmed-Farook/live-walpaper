@@ -48,6 +48,14 @@ jobs:
           $i.Save("$pwd\desktop\build\launch.png")
           if (-not (Get-Process Uphill -ErrorAction SilentlyContinue)) { throw "Uphill closed after launch" }
           if (-not (Test-Path "$env:UPHILL_DATA\lock")) { throw "Uphill did not reach its data folder" }
+      - name: Talk to it like an AI app does, with the window open and closed
+        if: runner.os == 'Windows'
+        run: |
+          export UPHILL_DATA="$RUNNER_TEMP\\uphill"
+          app=desktop/build/compose/binaries/main/app/Uphill/Uphill.exe
+          python desktop/test/assistant.py $app "While open"
+          taskkill //F //IM Uphill.exe; sleep 2
+          python desktop/test/assistant.py $app "While closed" "While open"
       - name: Install it the way an update does
         if: runner.os == 'Windows'
         shell: pwsh

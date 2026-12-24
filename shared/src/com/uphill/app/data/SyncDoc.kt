@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * What one device tells the others: its tasks, what it deleted, its summits, and the two settings that
+ * What one device tells the others: its tasks, what it deleted, its summits, and the settings that
  * shape the scene. Every device keeps one of these in the user's Drive and reads the rest, so no two
  * devices ever write the same file.
  */
@@ -18,22 +18,26 @@ internal data class SyncDoc(
     val settingsAt: Long,
     val repeats: List<Repeat> = emptyList(),
     val focused: Map<Long, Int> = emptyMap(),
+    /** Null from a device older than 1.12, which has no say in it. */
+    val scene: Scene? = null,
 ) {
     /** The same content always gives the same text, so unchanged files are easy to spot. */
     fun encode(): String {
         val tasks = tasks.sortedBy { it.id }.joinToString(",") { t ->
-            """{"id":${t.id},"title":${JSONObject.quote(t.title)},"weight":${t.weight.units},"date":"${t.date}","done":${t.done},"changedAt":${t.changedAt},"tickedAt":${t.tickedAt}${timeField(t.time)}}"""
+            """{"id":${t.id},"title":${JSONObject.quote(t.title)},"weight":${t.weight.units},"date":"${t.date}","done":${t.done},"changedAt":${t.changedAt},"tickedAt":${t.tickedAt}${timeField(t.time)}${if (t.rank > 0) ",\"rank\":${t.rank}" else ""}}"""
         }
         val gone = gone.toSortedMap().entries.joinToString(",") { "\"${it.key}\":${it.value}" }
         val summits = JSONArray(summits.sorted())
         // 1.9 doesn't know this part and skips it, but still gets the tasks that come of it.
         val repeats = if (repeats.isEmpty()) "" else ",\"repeats\":[" + repeats.sortedBy { it.id }.joinToString(",") { it.encode() } + "]"
         val focused = if (focused.isEmpty()) "" else ",\"focused\":{" + focused.toSortedMap().entries.joinToString(",") { "\"${it.key}\":${it.value}" } + "}"
-        return """{"v":1,"tasks":[$tasks],"gone":{$gone},"summits":$summits,"light":"$light","dailyCap":$dailyCap,"settingsAt":$settingsAt$repeats$focused}"""
+        val scene = if (scene == null) "" else ",\"scene\":\"$scene\""
+        return """{"v":1,"tasks":[$tasks],"gone":{$gone},"summits":$summits,"light":"$light","dailyCap":$dailyCap,"settingsAt":$settingsAt$repeats$focused$scene}"""
     }
 
     companion object {
-        fun of(s: AppState) = SyncDoc(s.tasks, s.gone, s.summits, s.settings.light, s.settings.dailyCap, s.settingsAt, s.repeats, s.focused)
+        fun of(s: AppState) = SyncDoc(s.tasks, s.gone, s.summits, s.settings.light, s.settings.dailyCap, s.settingsAt, s.repeats, s.focused,
+            s.settings.scene.takeIf { it != Scene.MOUNTAIN || s.settingsAt > 0 })
 
         /** Null for anything damaged, or written by a later version in a way this one doesn't know. */
         fun decode(text: String): SyncDoc? = runCatching {
@@ -50,6 +54,7 @@ internal data class SyncDoc(
                 settingsAt = json.getLong("settingsAt"),
                 repeats = readRepeats(json),
                 focused = readFocused(json),
+                scene = Scene.entries.firstOrNull { it.name == json.optString("scene") },
             )
         }.getOrNull()
     }
@@ -70,6 +75,7 @@ internal fun readTask(t: JSONObject) = Task(
     changedAt = t.optLong("changedAt"),
     tickedAt = t.optLong("tickedAt"),
     time = t.optInt("time", -1),
+    rank = t.optLong("rank"),
 )
 
 /**
@@ -85,22 +91,22 @@ internal fun AppState.merge(other: SyncDoc): AppState {
         val a = mine[id]
         val b = theirs[id]
         if (a == null || b == null) a ?: b!! else {
-            val rest = maxOf(a, b, compareBy({ it.changedAt }, { it.date }, { it.weight }, { it.time }))
+            val rest = maxOf(a, b, compareBy({ it.changedAt }, { it.date }, { it.weight }, { it.time }, { it.rank }, { it.title }))
             val tick = maxOf(a, b, compareBy({ it.tickedAt }, { it.done }))
             rest.copy(done = tick.done, tickedAt = tick.tickedAt)
         }
     }
     val unfinished = merged.filter { !it.done }.map { it.date }.toSet()
     val here = SyncDoc.of(this)
-    val theirSettings = compareValuesBy(other, here, { it.settingsAt }, { it.light }, { it.dailyCap }) > 0
+    val theirSettings = compareValuesBy(other, here, { it.settingsAt }, { it.light }, { it.dailyCap }, { it.scene }) > 0
     return copy(
         tasks = merged,
         gone = gone,
         summits = (summits + other.summits) - unfinished,
-        settings = if (theirSettings) settings.copy(light = other.light, dailyCap = other.dailyCap) else settings,
+        settings = if (theirSettings) settings.copy(light = other.light, dailyCap = other.dailyCap, scene = other.scene ?: settings.scene) else settings,
         settingsAt = maxOf(settingsAt, other.settingsAt),
         repeats = (repeats + other.repeats).groupBy { it.id }.toSortedMap().values.map { same ->
-            same.maxWith(compareBy({ it.changedAt }, { it.days }, { it.weight }, { it.from }, { it.time }))
+            same.maxWith(compareBy({ it.changedAt }, { it.days }, { it.weight }, { it.from }, { it.time }, { it.title }))
         },
         focused = (focused.keys + other.focused.keys).associateWith { maxOf(focused[it] ?: 0, other.focused[it] ?: 0) },
         // A task finished or deleted elsewhere needs no more focus here.

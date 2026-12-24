@@ -29,6 +29,9 @@ data class Repeat(
 
     fun idOn(day: LocalDate) = day.toEpochDay() * DAY + part
 
+    /** Two days back, so that it comes before anything the user adds for that day, even the evening before. */
+    fun rankOn(day: LocalDate) = idOn(day.minusDays(2))
+
     fun made(task: Task) = task.id == id || task.id % DAY == part
 
     companion object {
@@ -60,13 +63,13 @@ internal fun AppState.withRepeats(today: LocalDate): AppState {
     val key = today.toString()
     val kept = tasks.mapNotNull { t ->
         val r = if (t.done || t.date <= key) null else repeats.firstOrNull { it.id != t.id && it.made(t) && t.date >= it.from }
-        if (r == null) t else if (r.on(LocalDate.parse(t.date))) t.copy(weight = r.weight, time = r.time) else null
+        if (r == null) t else if (r.on(LocalDate.parse(t.date))) t.copy(title = r.title, weight = r.weight, time = r.time) else null
     }
     val there = kept.mapTo(HashSet()) { it.id }
     val new = (0 until AHEAD).map(today::plusDays).flatMap { day ->
         repeats.filter { it.on(day) && day.toString() >= it.from && it.idOn(day) !in there && it.idOn(day) !in gone }
             // Not stamped with a time: a device that makes it later must not undo a tick made in between.
-            .map { Task(it.idOn(day), it.title, it.weight, day.toString(), time = it.time) }
+            .map { Task(it.idOn(day), it.title, it.weight, day.toString(), time = it.time, rank = it.rankOn(day)) }
     }
     return if (new.isEmpty() && kept == tasks) this else copy(tasks = kept + new)
 }

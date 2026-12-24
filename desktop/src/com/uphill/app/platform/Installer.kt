@@ -18,6 +18,9 @@ val UPDATE_FEED: String? = System.getProperty("uphill.feed")
 /** The packaged program, or null when run from Gradle. */
 private val executable: File? = System.getProperty("jpackage.app-path")?.let(::File)
 
+/** The same, for starting it from elsewhere. Null when it runs from a place it won't stay in, like the disk image. */
+val PROGRAM: File? get() = executable.takeIf { CAN_INSTALL_UPDATES }
+
 /** The Uphill.app this runs from, or null anywhere but in a packaged Mac app. */
 val MAC_APP: File? = if (IS_MAC) executable?.parentFile?.parentFile?.parentFile else null
 
@@ -44,10 +47,21 @@ fun updateFolder(): File = work
 
 fun installUpdate(file: File) {
     val command = if (IS_MAC) prepareMac(file) else windowsCommand(ProcessHandle.current().pid(), file, executable!!, File(work, "failed"))
+    closeAssistants()
     ProcessBuilder(command)
         .redirectErrorStream(true).redirectOutput(File(work, "log")).redirectInput(File(if (IS_MAC) "/dev/null" else "NUL"))
         .start()
     quit()
+}
+
+/**
+ * An AI app keeps `Uphill --mcp` running. It would hold on to the files that Windows is about to replace,
+ * and on either system the old version would go on changing the new one's tasks. The AI app starts it again.
+ */
+internal fun closeAssistants(program: String? = executable?.path, self: Long = ProcessHandle.current().pid()) {
+    ProcessHandle.allProcesses()
+        .filter { it.pid() != self && program != null && it.info().command().orElse("").equals(program, ignoreCase = !IS_MAC) }
+        .forEach { it.destroyForcibly() }
 }
 
 /** Copies the new app out of the disk image, ready to be swapped in once this one has quit. */
