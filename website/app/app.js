@@ -1,10 +1,11 @@
 import { climb, still } from '/assets/scene.js';
 import { openStore, listOn, leftovers, repeatOf, repeatText, sceneOf, streak, bestStreak, focusByDay, duration, plus, weekday, WEIGHTS, EVERY_DAY } from '/app/store.js';
+import { openSync } from '/app/sync.js';
 
 const $ = id => document.getElementById(id), root = document.documentElement;
 let storage;
 try { storage = localStorage; storage.getItem('uphill'); } catch { storage = { getItem: () => null, setItem() { throw Error('blocked'); } }; }
-const store = openStore(storage);
+const store = openStore(storage), sync = openSync(store, storage);
 
 // ---------------------------------------------------------------- a tiny way to describe the page
 
@@ -59,6 +60,7 @@ try { hintClosed = !!storage.getItem('uphill.hint'); } catch { /* blocked */ }
 function go() {
   page = location.hash.slice(1) in pages ? location.hash.slice(1) : 'home';
   opened = null; custom = {}; day = store.today(); month = day.slice(0, 7);
+  if (page === 'settings') sync.check();
   render(); scrollTo(0, 0);
 }
 let toastTimer;
@@ -263,14 +265,27 @@ function settings(s) {
     part('light', 'Scene light', 'Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.', choice('Scene light', [['LAMP', 'Warm lamp'], ['CLOCK', 'Follow the clock']], g.light, light => store.set({ light }))),
     part('cap', 'Tasks per day', null, number('dailyCap', [3, 5, 7, 10], g.dailyCap, 'tasks', 1, 99,
       g.dailyCap > 10 ? 'That\u2019s a lot for one day. A long list can leave you feeling overloaded, so 10 or fewer usually works better.' : 'A short list keeps the hill meaningful.')),
-    part('copy', 'Your tasks', 'Your tasks are kept in this browser only. They don\u2019t sync with the Uphill app yet, and clearing your browser\u2019s data deletes them, so save a copy now and then.',
-      h('div', { class: 'pills' }, pill('Save a copy', saveCopy), pill('Restore a copy', () => $('file').click()), h('input', { id: 'file', k: 'file', type: 'file', accept: '.json,application/json', hidden: true, onchange: restore }))),
+    syncing(part),
+    part('copy', 'Your tasks', sync.state.on ? 'Your tasks are kept in this browser, with a copy in your Google Drive.' : 'Your tasks are kept in this browser only, and clearing its data deletes them, so save a copy now and then.',
+      h('div', { class: 'pills' }, pill('Save a copy', saveCopy), !sync.state.on && pill('Restore a copy', () => $('file').click()), h('input', { id: 'file', k: 'file', type: 'file', accept: '.json,application/json', hidden: true, onchange: restore }))),
     !installed && (ios || prompt) && part('install', 'Install', ios ? 'Press Share in Safari, then Add to Home Screen. Uphill then opens like an app, also without internet. It starts its own list there: save a copy first and restore it there to bring your tasks along.' : null,
       prompt && h('div', { class: 'pills' }, pill('Install Uphill', async () => { const p = prompt; prompt = null; await p.prompt(); render(); }, true))),
-    part('apps', 'Uphill apps', ios ? 'There is no iPhone app. The apps for Android, Windows and Mac add reminders, a live wallpaper, widgets and syncing between them.' : 'The apps for Android, Windows and Mac add reminders, a live wallpaper, widgets and syncing between them.',
+    part('apps', 'Uphill apps', ios ? 'There is no iPhone app. The apps for Android, Windows and Mac add reminders, a live wallpaper and widgets.' : 'The apps for Android, Windows and Mac add reminders, a live wallpaper and widgets.',
       h('div', { class: 'pills' }, h('a', { class: 'pill', href: '/#download' }, 'See the apps'), h('a', { class: 'pill', href: '/privacy/' }, 'Privacy'))),
   ];
 }
+/** Left out where signing in hasn't been set up. */
+function syncing(part) {
+  const y = sync.state;
+  if (!y.on) return (y.ready || y.signingIn) && part('sync', 'Sync', 'Keeps your tasks the same as in your other Uphill apps, through your own Google Drive. Uphill gets a hidden folder there, and can\u2019t see your other files. It still works without internet and catches up later.',
+    h('div', { class: 'pills' }, y.signingIn ? h('span', { class: 'note' }, 'Connecting to Google') : pill('Continue with Google', signIn, true)));
+  const minutes = Math.floor((Date.now() - y.syncedAt) / 6e4), news = y.problem === 'SIGN_IN' ? 'Google wants you to sign in again.'
+    : y.problem === 'OFFLINE' ? 'Can\u2019t reach Google Drive. Your changes are safe and will sync later.' : y.problem === 'REFUSED' ? 'Google Drive refused. Try turning sync off and on again.'
+    : !y.syncedAt ? 'Syncing' : minutes < 1 ? 'Synced just now' : minutes < 60 ? `Synced ${minutes} min ago` : 'Synced a while ago';
+  return part('sync', 'Sync', null, h('div', { class: 'account' }, h('div', null, h('b', null, y.account || 'On'), h('p', { class: 'note', role: 'status' }, news)),
+    y.problem === 'SIGN_IN' && pill('Sign in', signIn, true), pill('Turn off', sync.turnOff)));
+}
+function signIn() { if (navigator.onLine === false) toast('Signing in needs the internet.'); else sync.signIn(); }
 function saveCopy() {
   const link = h('a', { href: URL.createObjectURL(new Blob([store.save()], { type: 'application/json' })), download: `uphill-${store.today()}.json` });
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 60000);
@@ -316,6 +331,8 @@ let asked = false;
 function keep() { if (!asked) { asked = true; navigator.storage?.persist?.().catch(() => {}); } }
 
 store.onChange(render);
+let told = '';
+sync.onChange(y => { const now = JSON.stringify({ ...y, syncedAt: Math.floor((Date.now() - y.syncedAt) / 6e4) }); if (now !== told) { told = now; if (page === 'settings') render(); } });
 addEventListener('hashchange', go);
 addEventListener('resize', () => show(store.state));
 addEventListener('storage', () => store.refresh());
@@ -332,5 +349,9 @@ function tick() {
   else if (store.state.focus || ++beats % 20 === 0) show(store.state);
 }
 setInterval(tick, 1000);
+if (new URLSearchParams(location.search).has('sync')) {
+  if (location.search.includes('no')) toast('Uphill isn\u2019t connected to Google. You can try again.');
+  history.replaceState(null, '', '/app/' + location.hash);
+}
 go();
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('/app/sw.js');

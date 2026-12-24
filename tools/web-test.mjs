@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { bestStreak, clean, dayKey, duration, focusByDay, leftovers, listOn, openStore, plus, repeatText, sceneOf, streak, tasksOn, weekday } from '../website/app/store.js';
+import { decode, docOf, encode, join, merge } from '../website/app/sync.js';
+import { DELETE, GET, POST } from '../website/api/google.mjs';
 
 const memory = (start = {}) => { const m = new Map(Object.entries(start)); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
 /** A store whose clock can be turned; it starts on Thursday 24 December 2026 at 10:00. */
@@ -114,6 +116,66 @@ test('bad data does no harm', () => {
   assert.equal(damaged.m.get('uphill.damaged'), '{"tasks":[{', 'kept aside'); assert.equal(store.state.tasks.length, 1);
   const blocked = open({ getItem: () => null, setItem() { throw Error('full'); } }); blocked.store.add('A', 1);
   assert(blocked.store.failed); assert.deepEqual(blocked.names(), ['A']);
+});
+
+/** A small random generator, so that a failure can be had again. */
+const dice = seed => n => (seed = Math.imul(seed ^ seed >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0, (seed >>> 0) % n);
+
+test('syncing devices always agree', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const roll = dice(seed), devices = [open(), open(), open()], docs = [];
+    devices.forEach((d, i) => { d.time.now += i; d.store.add('Shared', 1); d.store.add('Own ' + i, 2); });
+    const hear = d => { for (const text of docs) if (text) d.store.change(s => merge(s, decode(text))); };
+    devices.forEach((d, i) => { d.store.change(s => join(s, docs.map(decode), d.time.now)); hear(d); docs[i] = encode(docOf(d.store.state)); });
+    for (let step = 0; step < 25; step++) {
+      const i = roll(3), { store, time } = devices[i], tasks = store.state.tasks, t = tasks[roll(tasks.length || 1)];
+      devices.forEach(d => { d.time.now += roll(3); });
+      if (roll(3) === 0) { hear(devices[i]); docs[i] = encode(docOf(store.state)); continue; }
+      if (!t) store.add('New', 1); else [() => store.toggle(t.id), () => store.remove(t.id), () => store.rename(t.id, 'Name ' + step), () => store.weigh(t.id, 1 + roll(3)), () => store.repeat(t.id, 1 + roll(127)), () => store.add('New ' + step, 2),
+        () => store.arrange(tasks.map(t => t.id).reverse()), () => store.set({ scene: ['SNOW', 'DESERT'][roll(2)] })][roll(8)]();
+    }
+    for (let round = 0; round < 3; round++) devices.forEach((d, i) => { hear(d); docs[i] = encode(docOf(d.store.state)); });
+    assert.equal(docs[1], docs[0], 'seed ' + seed); assert.equal(docs[2], docs[0], 'seed ' + seed);
+    const days = decode(docs[0]).tasks.filter(t => t.title === 'Shared').map(t => t.date);
+    assert.equal(new Set(days).size, days.length, 'typed on three devices, there once a day');
+  }
+});
+
+test('damaged files are skipped', () => {
+  for (const text of ['', '{', 'null', '[]', '{"v":2,"tasks":[]}', '{"v":1}']) assert.equal(decode(text), null);
+});
+
+test('signing in', async () => {
+  const SCOPE = 'https://www.googleapis.com/auth/drive.appdata', at = 'https://uphill.test/api/google', real = globalThis.fetch;
+  const get = (query = '', cookie = '') => GET(new Request(at + query, { headers: { host: 'uphill.test', cookie } })), to = r => r.headers.get('location'), jar = r => r.headers.getSetCookie();
+  let google = {}, asked;
+  globalThis.fetch = async (url, init) => { asked = Object.fromEntries(init.body); return new Response(JSON.stringify(google.body), { status: google.status ?? 200 }); };
+  try {
+    assert.deepEqual(await (await get('?ready')).json(), { ready: false });
+    process.env.GOOGLE_WEB_ID = 'an id'; process.env.GOOGLE_WEB_SECRET = 'a secret';
+    assert.deepEqual(await (await get('?ready')).json(), { ready: true });
+    const start = await get(), question = new URL(to(start)).searchParams, way = jar(start)[0].split(';')[0];
+    assert.equal(question.get('redirect_uri'), at); assert.equal(question.get('scope'), SCOPE); assert(!to(start).includes('secret'));
+
+    google = { body: { access_token: 'a', refresh_token: 'r//1+2', scope: SCOPE } };
+    const back = await get(`?code=c&state=${question.get('state')}`, way);
+    assert.equal(to(back), '/app/?sync=yes#settings'); assert.equal(asked.redirect_uri, at);
+    const kept = jar(back).find(c => c.startsWith('__Secure-uphill='));
+    for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/api/google']) assert(kept.includes(part), part);
+    // Not when this browser didn't ask, the user said no, or left out the permission.
+    for (const [query, cookie] of [['?code=c&state=x', way], [`?code=c&state=${question.get('state')}`, ''], ['?code=c&state=', '__Secure-uphill-way=.'], ['?error=access_denied', way], [`?error=access_denied&state=${question.get('state')}`, way]]) {
+      const no = await get(query, cookie); assert.equal(to(no), '/app/?sync=no#settings'); assert(!jar(no).some(c => c.startsWith('__Secure-uphill=')));
+    }
+    google.body.scope = 'openid'; assert.equal(to(await get(`?code=c&state=${question.get('state')}`, way)), '/app/?sync=no#settings');
+
+    const post = cookie => POST(new Request(at, { method: 'POST', headers: { cookie } })), mine = kept.split(';')[0];
+    google = { body: { access_token: 'key', expires_in: 3599 } };
+    const key = await post(mine); assert.deepEqual(await key.json(), { token: 'key', seconds: 3599 }); assert.equal(asked.refresh_token, 'r//1+2'); assert(jar(key)[0].startsWith(mine));
+    assert.equal((await post('')).status, 401);
+    google = { status: 500, body: {} }; const later = await post(mine); assert.equal(later.status, 503); assert.equal(jar(later).length, 0, 'still signed in');
+    google = { status: 400, body: { error: 'invalid_grant' } }; const out = await post(mine); assert.equal(out.status, 401); assert(jar(out)[0].includes('Max-Age=0'));
+    assert(jar(DELETE())[0].includes('Max-Age=0'));
+  } finally { globalThis.fetch = real; }
 });
 
 test('the offline copy is up to date', () => { execFileSync('sh', [new URL('./web-version.sh', import.meta.url).pathname.replace(/%20/g, ' '), '--check']); });

@@ -22,7 +22,7 @@ paper layers with contour lines in the foreground.
 | **Windows** 10 or 11, 64-bit | [Uphill-Windows.exe](https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Windows.exe) | If SmartScreen warns, click **More info**, then **Run anyway**. |
 | **Mac**, Apple silicon (M1 or later) | [Uphill-Mac-Apple-Silicon.dmg](https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Mac-Apple-Silicon.dmg) | Drag Uphill to Applications. If macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**. |
 | **Mac**, Intel | [Uphill-Mac-Intel.dmg](https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Mac-Intel.dmg) | Same as above. |
-| **iPhone, iPad** or any browser | [getuphill.vercel.app/app](https://getuphill.vercel.app/app/) | On an iPhone or iPad, press **Share**, then **Add to Home Screen**. This version doesn't sync yet, and has no reminders, widgets or live wallpaper. |
+| **iPhone, iPad** or any browser | [getuphill.vercel.app/app](https://getuphill.vercel.app/app/) | On an iPhone or iPad, press **Share**, then **Add to Home Screen**. This version syncs too, but has no reminders, widgets or live wallpaper. |
 
 The warnings appear because the apps aren't signed with a paid developer certificate. Older versions and
 notes are on the [releases page](https://github.com/Ahmed-Farook/uphill/releases).
@@ -117,6 +117,8 @@ The `Desktop` GitHub Actions workflow builds and tests all three installers.
 ## Releasing
 
 Syncing needs a client id from Google, set up once with `tools/google-setup.sh`; builds without it leave it out of Settings.
+The web version needs its own client, of type **Web application**, with `https://getuphill.vercel.app/api/google` as its redirect URI. Its id and
+secret go into the Vercel project as `GOOGLE_WEB_ID` and `GOOGLE_WEB_SECRET`. To try it without Google, run `node tools/web-server.mjs`.
 
 Installed apps read the latest GitHub release to announce updates, so every release needs:
 

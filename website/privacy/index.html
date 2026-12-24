@@ -14,7 +14,7 @@
 <header><a class="brand" href="/"><img src="/assets/icon.png" width="36" height="36" alt="">Uphill</a><nav aria-label="Main"><a href="https://github.com/Ahmed-Farook/uphill">GitHub</a><a class="button small" href="/#download">Download</a></nav></header>
 <main id="main">
 <h1>Privacy</h1>
-<p class="lead">Uphill has no server, no ads and no tracking. Nobody but you can see your tasks through it.</p>
+<p class="lead">Uphill has no ads and no tracking, and your tasks never pass through a server of ours. Nobody but you can see them through it.</p>
 <p>Last updated 24 December 2026.</p>
 <h2>Your tasks</h2>
 <p>Your tasks are kept on your device. Uninstalling Uphill from Android removes them. On a computer, delete the Uphill folder in your user's application data as well.</p>
@@ -23,12 +23,13 @@
 <ul>
 <li><strong>What Uphill stores:</strong> your tasks, your finished days, and three settings (scene, scene light and tasks per day), in a hidden folder of your own Google Drive. Your other devices read them from there.</li>
 <li><strong>What Uphill can open:</strong> that folder only. It asks for Google's <code>drive.appdata</code> permission, which doesn't cover your other files.</li>
-<li><strong>Your Google account:</strong> Uphill reads the account's email address to show you which one is in use. The address and the sign-in stay on your device.</li>
+<li><strong>Your Google account:</strong> Uphill reads the account's email address to show you which one is in use. The address and the sign-in stay on your device. In a browser, signing in works a little differently (see below).</li>
 <li><strong>Who it is shared with:</strong> nobody, unless you connect an AI app yourself (see below). Your data goes straight between your device and Google. It is never sold, used for ads or used to train AI.</li>
 </ul>
 <p>Uphill's use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <h2>Uphill in your browser</h2>
-<p>The <a href="/app/">web version</a> keeps your tasks in that browser, on that device. They are not sent anywhere, and they don't sync. Clearing the site's data in your browser removes them.</p>
+<p>The <a href="/app/">web version</a> keeps your tasks in that browser, on that device. They are not sent anywhere unless you turn on syncing, and then they go straight between your browser and your own Google Drive, as described above. Clearing the site's data in your browser removes them from that browser.</p>
+<p>To keep you signed in, Google requires a small program on this website. It passes your sign-in between your browser and Google, and never receives your tasks. It stores nothing itself: the sign-in is kept in a cookie in your browser, which the page itself can't read. Turning syncing off deletes that cookie.</p>
 <h2>AI assistants</h2>
 <p>On a computer you can connect an AI app, such as Claude, from version 1.12. It is off until you do. The AI app can then read and change your tasks when you ask it to, and what it reads goes to the company that makes it, under that company's privacy policy. Uphill itself sends nothing. To stop, press Disconnect in Uphill's Settings, or remove Uphill in the AI app.</p>
 <h2>Removing your data</h2>
@@ -36,7 +37,7 @@
 <h2>Updates</h2>
 <p>Uphill asks GitHub whether there is a newer version, and downloads it from there. GitHub sees those requests like any visit to its site.</p>
 <h2>This website</h2>
-<p>There are no cookies, analytics or ads here. The site is hosted by Vercel, which handles visits like any web host, including your IP address. The downloads come from GitHub. Tasks you type into the demo stay in your browser and are gone when you close the page.</p>
+<p>There are no analytics or ads here. The only cookies are the ones for signing in with Google in the web version, and only if you turn on syncing. The site is hosted by Vercel, which handles visits like any web host, including your IP address. The downloads come from GitHub. Tasks you type into the demo stay in your browser and are gone when you close the page.</p>
 <h2>Questions</h2>
 <p>Please <a href="https://github.com/Ahmed-Farook/uphill/issues">open an issue on GitHub</a>. Issues are public, so leave out anything private.</p>
 </main>

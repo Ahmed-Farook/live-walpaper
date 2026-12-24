@@ -67,6 +67,10 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pill { min-height: 44px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: 99px; background: var(--strong); font-size: 15.5px; font-weight: 650; text-decoration: none; }
 .pill.main { background: var(--ink); color: var(--on-ink); }
+.account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 4px; }
+.account > div { flex: 1 1 180px; min-width: 0; }
+.account b { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
+.account p.note { margin: 0; padding: 2px 0 0; }
 .card { margin: 14px 16px 0; padding: 18px; border-radius: 18px; background: var(--surface); }
 .card p { margin: 4px 0 14px; }
 .card p:last-child { margin-bottom: 0; }

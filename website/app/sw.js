@@ -1,7 +1,7 @@
 // Keeps the web app working without internet. tools/web-version.sh writes a new version here whenever a
 // file below has changed; that is what makes browsers fetch them again.
-const VERSION = '36f2102614', FILES = [
-  '/app/', '/app/app.css', '/app/app.js', '/app/store.js', '/app/manifest.webmanifest', '/app/icon-180.png', '/app/icon-192.png', '/app/icon-512.png',
+const VERSION = '43ec3809eb', FILES = [
+  '/app/', '/app/app.css', '/app/app.js', '/app/store.js', '/app/sync.js', '/app/manifest.webmanifest', '/app/icon-180.png', '/app/icon-192.png', '/app/icon-512.png',
   '/assets/scene.js', '/assets/icon.png',
 ];
 addEventListener('install', e => e.waitUntil(caches.open('uphill-' + VERSION)

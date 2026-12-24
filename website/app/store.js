@@ -111,7 +111,7 @@ function withSummits(s, today) {
   return { ...s, summits: tasks.length && tasks.every(t => t.done) ? [...others, today].sort() : others };
 }
 
-/** Notes when each thing changed, which syncing will need. */
+/** Notes when each thing changed, for the user's other devices. */
 function stamp(before, after, now) {
   const old = new Map(before.tasks.map(t => [t.id, t])), left = new Set(after.tasks.map(t => t.id)), later = was => Math.max(now, (was ?? 0) + 1);
   const same = (a, b) => a && ['title', 'weight', 'date', 'time', 'rank', 'days', 'from'].every(k => a[k] === b[k]);
@@ -209,6 +209,8 @@ export function openStore(storage, clock = Date.now) {
     focus: (taskId, minutes) => update(s => ({ ...s, focus: { taskId, startedAt: clock(), endsAt: clock() + minutes * 6e4 } })),
     stopFocus: () => update(s => ({ ...s, focus: null })),
     set: change => update(s => ({ ...s, settings: { ...s.settings, ...change } })),
+    /** For what comes from the user's other devices, which already says when it changed. */
+    change: commit,
     save: () => JSON.stringify(state, null, 1),
     /** Replaces everything with a saved copy. False if it isn't one. */
     restore(text) {
