@@ -12,6 +12,8 @@ import com.uphill.app.platform.MAC_APP
 import com.uphill.app.ui.Group
 import com.uphill.app.ui.WidgetLook
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
 import kotlinx.coroutines.delay
 
 /**
@@ -28,6 +30,20 @@ class MacWidget(dataFolder: File) {
 
     /** Tells macOS to draw the widget again. The tasks must have been saved. */
     fun reload() { runCatching { reload?.invokeVoid(emptyArray()) } }
+
+    /**
+     * macOS can keep the widget's process through an update. It is then the old version still, and macOS turns
+     * down whatever it draws, so the widget stands still. Ended here, a new one starts when the widget is next drawn.
+     */
+    internal fun endOld(app: File? = MAC_APP) {
+        val program = File(app ?: return, "Contents/PlugIns/UphillWidget.appex/Contents/MacOS/UphillWidget").path
+        runCatching {
+            val changed = (Files.getAttribute(app.toPath(), "unix:ctime") as FileTime).toInstant()
+            ProcessHandle.allProcesses()
+                .filter { it.info().command().orElse("") == program && it.info().startInstant().map(changed::isAfter).orElse(true) }
+                .forEach { it.destroyForcibly() }
+        }
+    }
 
     /** Ticks what is clicked in the widget, for as long as the app runs. */
     suspend fun watch() {

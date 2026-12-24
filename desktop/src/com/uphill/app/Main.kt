@@ -102,8 +102,11 @@ fun main(args: Array<String>) {
 
         if (IS_MAC) {
             LaunchedEffect(Unit) {
-                widget.reload() // the app itself may be new
-                withContext(Dispatchers.IO) { widget.watch() }
+                withContext(Dispatchers.IO) {
+                    widget.endOld()
+                    widget.reload() // the app itself may be new
+                    widget.watch()
+                }
             }
             LaunchedEffect(Unit) {
                 val desktop = Desktop.getDesktop()

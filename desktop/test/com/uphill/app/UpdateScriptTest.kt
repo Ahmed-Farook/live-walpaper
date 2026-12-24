@@ -5,6 +5,7 @@ import com.uphill.app.platform.macCommand
 import com.uphill.app.platform.windowsCommand
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,6 +36,35 @@ class UpdateScriptTest {
         swap() // with nothing to put in its place
         assertEquals(listOf("new"), File(app, "Contents").list()!!.toList())
         assertEquals(listOf("failed"), fresh.parentFile.list()!!.toList())
+    }
+
+    @Test fun macEndsTheWidgetOfTheVersionBefore() {
+        assumeTrue(IS_MAC)
+        val app = File(folder, "My App.app")
+        val program = File(app, "Contents/PlugIns/UphillWidget.appex/Contents/MacOS/UphillWidget").apply { parentFile.mkdirs() }
+        val other = File(folder, "UphillWidget")
+        for (file in listOf(program, other)) {
+            File("/bin/sleep").copyTo(file).setExecutable(true)
+            // macOS won't run a copy of its own programs until it is signed as something else.
+            ProcessBuilder("codesign", "-f", "-s", "-", file.path).start().waitFor()
+        }
+        val widget = MacWidget(folder)
+        Thread.sleep(1_100)
+        val running = ProcessBuilder(program.path, "60").start()
+        val notOurs = ProcessBuilder(other.path, "60").start()
+        try {
+            Thread.sleep(1_100)
+            widget.endOld(app)
+            assertFalse("the current one stays", running.waitFor(1, TimeUnit.SECONDS))
+            // What the update script does.
+            ProcessBuilder("touch", app.path).start().waitFor()
+            widget.endOld(app)
+            assertTrue("the old one ends", running.waitFor(5, TimeUnit.SECONDS))
+            assertTrue("another copy's stays", notOurs.isAlive)
+        } finally {
+            running.destroyForcibly()
+            notOurs.destroyForcibly()
+        }
     }
 
     @Test fun windowsRunsTheInstallerThenTheApp() {
