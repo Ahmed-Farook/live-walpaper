@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.12.0",
-  "body": "Drag tasks into order, rename them, pick a new scene, and let Claude help plan your day.",
+  "tag_name": "v1.12.1",
+  "body": "The Mac widget keeps up with your tasks again.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:d2b126846225f29bec0555b67b78cd332f04e6dc58d48cd833c3cccda39809a7"
+      "digest": "sha256:d5dcc6d9b67eb42d58f00634cd0e9b2ff4343a242a879856d6d528a93a38c5d1"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:bf275dc348db3e233ab4a3ca87bf60388b0f9abc097996271b3f28457e58437f"
+      "digest": "sha256:590a272dc61aaae9d4f0ed3735a106c66c9557c8570bf1b0858b00088d84af5e"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:a4f6058bdc1ae2951862424867722c153ec09e372c2d6994ed49cf53528b4076"
+      "digest": "sha256:6b3c61028e8d6ce97fef203236ada337562ed4f92c975d92b42d0994ee1b2442"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:081bc49c5cc46c77cbde6ab06c2c0a022928c8db8f3f62553b6dd2700dcd7339"
+      "digest": "sha256:6af0331ad58b4ac86f02f4cb383213648350f5706431c90df989f69a495ec44b"
     }
   ]
 }
