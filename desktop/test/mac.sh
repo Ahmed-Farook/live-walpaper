@@ -18,21 +18,23 @@ task() { python3 -c "import json,sys; print(*[(t['date'], t.get('time')) for t i
 
 open -a TextEdit; sleep 3
 "$app" --background & pid=$!
-sleep 10
+sleep 8
 osascript -e 'tell application "TextEdit" to activate'; sleep 1
 screencapture -x "$out/mac-1-background.png"
 check "opens without a window" "$(windows)" 0
-keys 'key code 32 using {control down, option down}'; sleep 2
+# Opens the add bar. A slow Mac may still be starting Uphill, so this presses until it has come to the front.
+bar() { for i in $(seq 25); do keys 'key code 32 using {control down, option down}'; for j in 1 2 3 4; do sleep 1; [ "$(front)" = Uphill ] && sleep 1 && return; done; done; }
+bar; check "the keys open the add bar" "$(front)" Uphill
 keys 'keystroke "Gym tomorrow 6pm"'; sleep 1
 screencapture -x "$out/mac-2-add.png"
 keys 'key code 36'; sleep 2
 check "typed into the add bar" "$(task Gym)" "('$tomorrow', 1080)"
 check "TextEdit is back in front" "$(front)" TextEdit
-keys 'key code 32 using {control down, option down}'; sleep 2
-keys 'key code 53'; sleep 1
+bar; check "and again" "$(front)" Uphill
+keys 'key code 53'; sleep 2
 check "Escape closes it" "$(front)" TextEdit
 screencapture -x "$out/mac-3-closed.png"
-"$app"; code=$?; sleep 3
+"$app"; code=$?; sleep 5
 check "a second one only calls the first" "$code" 0
 screencapture -x "$out/mac-4-window.png"
 check "which opens its window" "$(windows)" 1
