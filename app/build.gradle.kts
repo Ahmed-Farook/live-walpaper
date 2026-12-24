@@ -33,7 +33,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Debug-signed so the release APK installs for testing; swap in a real key before the Play Store.
+            // Only the first of two signatures: tools/sign-android.sh adds Uphill's own key to what is released after 1.13.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

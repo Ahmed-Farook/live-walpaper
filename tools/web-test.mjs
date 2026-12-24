@@ -1,6 +1,7 @@
 // The web app's rules: node tools/web-test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bestStreak, clean, dayKey, duration, focusByDay, leftovers, listOn, openStore, plus, repeatText, sceneOf, streak, tasksOn, weekday } from '../website/app/store.js';
@@ -209,6 +210,12 @@ test('signing in', async () => {
     google = { status: 400, body: { error: 'invalid_grant' } }; const out = await post(mine); assert.equal(out.status, 401); assert(jar(out)[0].includes('Max-Age=0'));
     assert(jar(DELETE())[0].includes('Max-Age=0'));
   } finally { globalThis.fetch = real; }
+});
+
+test('the headers allow the one script inside the page, and no other', () => {
+  const file = name => readFileSync(new URL('../website/' + name, import.meta.url), 'utf8'), rules = JSON.parse(file('vercel.json')).headers[0].headers.find(h => h.key === 'Content-Security-Policy').value;
+  const inside = ['index.html', 'app/index.html', 'privacy/index.html', 'terms/index.html'].flatMap(f => [...file(f).matchAll(/<script(?![^>]*src=)[^>]*>([^]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`));
+  assert.deepEqual(rules.match(/'sha256-[^']+'/g), inside); assert(!/script-src[^;]*unsafe/.test(rules));
 });
 
 test('the offline copy is up to date', () => { execFileSync('sh', [new URL('./web-version.sh', import.meta.url).pathname.replace(/%20/g, ' '), '--check']); });
