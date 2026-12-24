@@ -2,7 +2,7 @@
 // (shared/src/com/uphill/app/data) and in the same format, so that a saved copy fits them all.
 export const WEIGHTS = ['Light', 'Medium', 'Heavy'], EVERY_DAY = 127;
 export const MAX_STEPS = 10, MAX_STEP = 120, MAX_NOTE = 1000;
-const DAY = 864e8, AHEAD = 7, KEEP_DAYS = 45, KEEP_GONE = 60 * 864e5, KEEP_FOCUSED = 340 * 864e5; // ids are microseconds, times milliseconds
+const DAY = 864e8, AHEAD = 7, KEEP_GONE = 60 * 864e5, KEEP_FOCUSED = 340 * 864e5; // ids are microseconds, times milliseconds
 
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const plus = (key, days) => new Date(Date.parse(key) + days * 864e5).toISOString().slice(0, 10);
@@ -42,6 +42,29 @@ export function focusByDay(s) {
 export const repeatText = days => ({ 0: '', 127: 'Every day', 31: 'Weekdays', 96: 'Weekends' })[days]
   ?? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].filter((_, i) => days & 1 << i).join(', ');
 export const duration = m => m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
+
+export const KEEP_DAYS = 45, weekStart = day => plus(day, -weekday(day));
+/** What the week that `day` is in came to by `today`: its finished days, tasks done, share of what was planned, focus and best day. */
+export function week(s, day, today) {
+  const start = weekStart(day), days = [0, 1, 2, 3, 4, 5, 6].map(i => plus(start, i)).filter(d => d <= today), minutes = focusByDay(s), sum = l => l.reduce((n, t) => n + t.weight, 0);
+  const all = days.flatMap(d => tasksOn(s, d)), units = d => sum(tasksOn(s, d).filter(t => t.done)), better = (a, b) => units(b) - units(a) || (minutes[b] ?? 0) - (minutes[a] ?? 0) || (a < b ? -1 : 1);
+  return {
+    start, finished: days.filter(d => s.summits.includes(d)), tasksDone: all.filter(t => t.done).length, share: all.length ? sum(all.filter(t => t.done)) / sum(all) : 0,
+    focus: days.reduce((n, d) => n + (minutes[d] ?? 0), 0), best: days.filter(d => units(d)).sort(better)[0] ?? null,
+  };
+}
+/** The week to look back on now: from Sunday evening until Monday is over, once, and only if something got done. */
+export function weekToShow(s, today, evening, seen) {
+  const on = weekday(today);
+  if (on !== 0 && !(on === 6 && evening)) return null;
+  const w = week(s, on ? today : plus(today, -1), today);
+  return w.tasksDone && (seen ?? '') < w.start ? w : null;
+}
+/** Dec 21 – 27, or Dec 28 – Jan 3. */
+export function weekText(start) {
+  const end = plus(start, 6), say = (d, o) => new Date(Date.parse(d)).toLocaleDateString('en', { ...o, timeZone: 'UTC' });
+  return `${say(start, { month: 'short', day: 'numeric' })} \u2013 ${say(end, end.slice(0, 7) === start.slice(0, 7) ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`;
+}
 
 /** Everything the scene needs. */
 export function sceneOf(s, now = new Date()) {
@@ -87,7 +110,7 @@ export function clean(json) {
     repeats: list(json.repeats, r => Number.isSafeInteger(r.id) && r.id > 0 && title(r.title) && isDay(r.from) && Number.isInteger(r.days)
       ? { id: r.id, title: title(r.title), weight: whole(r.weight, 1, 3, 2), days: r.days & 127, from: r.from, changedAt: at(r.changedAt), ...time(r.time) >= 0 && { time: time(r.time) }, ...noted(r) } : null),
     settings: {
-      theme: one(g.theme, ['SYSTEM', 'LIGHT', 'DARK']), light: one(g.light, ['LAMP', 'CLOCK']), scene: one(g.scene, ['MOUNTAIN', 'SNOW', 'DESERT', 'FOREST']),
+      theme: one(g.theme, ['SYSTEM', 'LIGHT', 'DARK']), light: one(g.light, ['LAMP', 'CLOCK']), scene: one(g.scene, ['MOUNTAIN', 'SNOW', 'DESERT', 'FOREST', 'OCEAN', 'CITY', 'AUTUMN']),
       focusMinutes: whole(g.focusMinutes, 1, 180, 25), dailyCap: whole(g.dailyCap, 1, 99, 5),
     },
     focus: f && tasks.some(t => t.id === f.taskId) && at(f.startedAt) && f.endsAt > f.startedAt ? { taskId: f.taskId, startedAt: f.startedAt, endsAt: f.endsAt } : null,

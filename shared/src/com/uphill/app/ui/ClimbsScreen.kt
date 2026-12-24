@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,9 +38,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.uphill.app.data.AppState
+import com.uphill.app.data.TaskStore
 import com.uphill.app.data.bestStreak
 import com.uphill.app.data.durationText
 import com.uphill.app.data.focusByDay
+import com.uphill.app.data.week
+import com.uphill.app.data.weekStart
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -47,9 +51,13 @@ import java.util.Locale
 
 /** The days behind you: streaks, and a calendar in which every finished day is a full circle. */
 @Composable
-fun ClimbsScreen(state: AppState, today: LocalDate) {
+fun ClimbsScreen(state: AppState, today: LocalDate, navigator: Navigator) {
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var picked by remember { mutableStateOf(today) }
+    // Home leads here to a certain week, already open.
+    var week by remember { mutableStateOf(navigator.week ?: weekStart(today)) }
+    var open by remember { mutableStateOf(navigator.week != null) }
+    LaunchedEffect(Unit) { navigator.week = null }
     val focus = remember(state.focused) { state.focusByDay() }
     val inMonth = state.summits.count { it.startsWith("$month") }
     val focusInMonth = focus.filterKeys { YearMonth.from(it) == month }.values.sum()
@@ -63,6 +71,11 @@ fun ClimbsScreen(state: AppState, today: LocalDate) {
             Figure("${state.streak(today)}", "day streak", Modifier.weight(1f))
             Figure("${state.bestStreak()}", "best streak", Modifier.weight(1f))
             Figure("${state.summits.size}", if (state.summits.size == 1) "day finished" else "days finished", Modifier.weight(1f))
+        }
+        WeekLook(state, state.week(week, today), today, open, { open = it }) {
+            // Tasks are kept for some weeks only, and without them there is nothing to look back on.
+            Arrow(Icons.Back, "Earlier week", week > weekStart(maxOf(first, today.minusDays(TaskStore.KEEP_DAYS - 6)))) { week = week.minusDays(7) }
+            Arrow(Icons.Forward, "Later week", week < weekStart(today)) { week = week.plusDays(7) }
         }
 
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 24.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {

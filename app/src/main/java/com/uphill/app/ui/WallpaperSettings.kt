@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.uphill.app.data.AppState
 import com.uphill.app.wallpaper.UphillWallpaperService
+import com.uphill.app.widget.SmallWidgetReceiver
 import com.uphill.app.widget.TaskWidgetReceiver
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -107,9 +108,12 @@ fun WidgetSettings(state: AppState) {
         WidgetLook(state)
         val widgets = remember { AppWidgetManager.getInstance(context) }
         if (widgets.isRequestPinAppWidgetSupported) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("Add widget to home screen") {
                     widgets.requestPinAppWidget(ComponentName(context, TaskWidgetReceiver::class.java), null, null)
+                }
+                SecondaryButton("Add the small one, with your next task") {
+                    widgets.requestPinAppWidget(ComponentName(context, SmallWidgetReceiver::class.java), null, null)
                 }
             }
         }

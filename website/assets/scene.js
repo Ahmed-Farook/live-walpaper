@@ -17,14 +17,22 @@ const LAMPS = {
   SNOW: light([0xFFFAEE, 0xFFE3B8, 0xA9BEDC, 0x3E587F, 0x0C1526], 0x15233A, 0x0A101C, 0, 'SNOW'),
   DESERT: light([0xFFF3D2, 0xFFCB7A, 0xEE7440, 0x96292A, 0x240810], 0x2A0D0A, 0x140504, 0, 'DESERT'),
   FOREST: light([0xFFFCE0, 0xF1E58C, 0x9DB557, 0x2F5A3C, 0x07150F], 0x0B1D13, 0x050E09, 0, 'FOREST'),
+  OCEAN: light([0xFFF8E4, 0xFFDFA3, 0x62B7B2, 0x1C5A73, 0x06151F], 0x0A212D, 0x051017, 0, 'OCEAN'),
+  CITY: light([0xFFF1DC, 0xFFC79A, 0xDE8588, 0x573A66, 0x120D1E], 0x1A1427, 0x0B0813, 0, 'CITY'),
+  AUTUMN: light([0xFFF9DC, 0xFFDC78, 0xDFA63A, 0x7F4319, 0x1B0E06], 0x260F08, 0x120603, 0, 'AUTUMN'),
 };
 const PAPERS = {
   MOUNTAIN: [0x3A1E0F, 0x59361E, 0x7E5F47, 0xA29181, 0xC3B9AE, 0xDCD5CB].map(hex),
   SNOW: [0x3C5474, 0x5F7C9F, 0x8AA5C4, 0xB4C8DE, 0xD5E1EE, 0xEDF3F9].map(hex),
   DESERT: [0x5E2217, 0x87391F, 0xAE5A30, 0xCC814A, 0xE2A970, 0xF0CD9F].map(hex),
   FOREST: [0x16351F, 0x24502F, 0x3D6D42, 0x66905E, 0x96B386, 0xC6D5B4].map(hex),
+  OCEAN: [0x143B4D, 0x1C566C, 0x2E7D93, 0x5CA6B4, 0x9ACBD0, 0xD8EDEB].map(hex),
+  CITY: [0x2C2541, 0x443A5D, 0x66587C, 0x9083A1, 0xBAAFC3, 0xDFD8E1].map(hex),
+  AUTUMN: [0x4B1812, 0x7C2B17, 0xB2501E, 0xD8812D, 0xEAB052, 0xF6DA94].map(hex),
 };
 const NIGHT_PAPER = hex(0x1A2036);
+/** The first layer of the ocean scene that is water rather than rock. */
+const SEA = 2, GULLS = [[.3, .12, .42], [.4, .02, .3], [.22, .28, .26]];
 const between = (a, b, t) => ({ stops: a.stops.map((s, i) => mix(s, b.stops[i], t)), slope: mix(a.slope, b.slope, t),
   figure: mix(a.figure, b.figure, t), night: a.night + (b.night - a.night) * t, scene: b.scene });
 /** The light at an hour of the day; null is the warm lamp. */
@@ -60,6 +68,13 @@ function geometry(w, h, scene) {
     layer: (x, i) => {
       const t = x / w, k = i + 1, y = curveY(x);
       if (scene === 'DESERT') return y + (h - y) * .14 * k + rise * (.05 + .035 * k) - rise * (.05 + .01 * k) * (.6 * sin(t * (4 + k) + k * 1.7) + .3 * sin(t * (9 + k) + k * 2.9));
+      if (scene === 'OCEAN' && i >= SEA) {
+        // Waves: sharp crests between round troughs, on a sea that lies flatter than the hill.
+        const level = y + (footY - y) * .45, crest = 1 - abs(sin(t * (11 + 2.2 * k) + k * 1.3));
+        return level + (h - level) * .14 * k + rise * (.02 + .035 * k) - rise * (.04 + .007 * k) * crest - rise * .015 * sin(t * (5 + k) + k);
+      }
+      if (scene === 'CITY') return y + (h - y) * .14 * k + rise * (.05 + .035 * k) - rise * .03 * (.6 * sin(t * (4 + k) + k * 1.7) + .4 * sin(t * (9 + k) + k * 2.9));
+      if (scene === 'AUTUMN') return y + (h - y) * .14 * k + rise * (.05 + .035 * k) - rise * (.045 + .008 * k) * (.6 * sin(t * (6 + k) + k * 2.1) + .35 * sin(t * (12 + k) + k * .8));
       const n = .5 * sin(t * (5 + k) + k * 1.7) + .3 * sin(t * (13 + 2 * k) + k * 2.9) + .35 * abs(sin(t * (27 + 3 * k) + k * .7));
       return y + (h - y) * .14 * k + rise * (.05 + .035 * k) - rise * (.05 + .008 * k) * n;
     },
@@ -68,9 +83,54 @@ function geometry(w, h, scene) {
   };
 }
 
+const chanceOf = (k, i) => abs(sin(k * 12.9898 + i * 78.233) * 43758.547) % 1;
+const shaper = sheet => (...q) => { q.forEach((v, n) => n ? sheet.lineTo(...v) : sheet.moveTo(...v)); sheet.closePath(); };
+/** Sails on the nearer waves. */
+function boats(sheet, g, i) {
+  if (i < SEA || i > 4) return;
+  const shape = shaper(sheet), gap = g.w * (.3 + .06 * i);
+  for (let x = -.1 * g.w, k = 0; x < g.w * 1.2; x += gap, k++) {
+    const chance = chanceOf(k, i), p = x + gap * (chance - .5) * .8, y = g.layer(p, i), z = g.rise * (.075 + .014 * i) * (.8 + .4 * chance);
+    if (chance <= .35) continue;
+    shape([p - z * .55, y - z * .16], [p + z * .6, y - z * .16], [p + z * .4, y + z * .2], [p - z * .42, y + z * .2]);
+    shape([p - z * .5, y - z * .24], [p - z * .03, y - z * 1.3], [p - z * .03, y - z * .24]);
+    shape([p + z * .05, y - z * .24], [p + z * .05, y - z * 1.12], [p + z * .5, y - z * .24]);
+  }
+}
+/** A street of houses and towers, side by side; returns their windows. */
+function buildings(sheet, g, i) {
+  const panes = new Path2D(), shape = shaper(sheet), pane = shaper(panes), gap = g.w * (.052 + .012 * i);
+  if (i === 1 || i > 4) return panes;
+  const block = (l, r, top, foot) => shape([l, foot], [l, top], [r, top], [r, foot]);
+  for (let x = -.2 * g.w, k = 0; x < g.w * 1.2; x += gap, k++) {
+    const chance = chanceOf(k, i), half = gap * (.34 + .14 * chanceOf(k + 40, i)), l = x - half, r = x + half;
+    const foot = max(g.layer(l, i), g.layer(r, i)) + g.rise * .02, top = g.layer(x, i) - g.rise * (.03 + .012 * i + (.075 + .012 * i) * chance);
+    block(l, r, top, foot);
+    if (k % 5 === 0) block(x - half * .08, x + half * .08, top - half * 1.1, top + 1);
+    if (k % 5 === 2) block(x - half * .55, x + half * .55, top - half * .6, top + 1);
+    if (k % 5 === 3) shape([l, top + 1], [x, top - half * .8], [r, top + 1]);
+    const columns = half * 2 > gap * .82 ? 3 : 2, q = half * 2 / (columns * 2 + 1);
+    for (let y = top + q, row = 0; y + q * 1.3 < foot - g.rise * .03 && row < 6; y += q * 2.4, row++) for (let n = 0; n < columns; n++) if (chanceOf(k * 7 + row * 3 + n, i + 9) > .42) {
+      const a = l + q * (1 + n * 2); pane([a, y + q * 1.3], [a, y], [a + q, y], [a + q, y + q * 1.3]);
+    }
+  }
+  return panes;
+}
+/** Broad trees with round crowns, in loose groups. */
+function trees(sheet, g, i) {
+  if (i === 1 || i > 4) return;
+  const shape = shaper(sheet), gap = g.w * (.085 + .022 * i), crown = (x, y, r) => shape(...Array.from({ length: 16 }, (_, a) => [x + cos(TAU * a / 16) * r, y + sin(TAU * a / 16) * r]));
+  for (let x = -.2 * g.w, k = 0; x < g.w * 1.2; x += gap, k++) {
+    const chance = chanceOf(k, i), p = x + gap * (chance - .5) * .9, y = g.layer(p, i), z = g.rise * (.08 + .018 * i) * (.75 + .5 * chance);
+    if (chance <= .18) continue;
+    shape([p - z * .05, y + z * .1], [p - z * .05, y - z * .5], [p + z * .05, y - z * .5], [p + z * .05, y + z * .1]);
+    crown(p, y - z * .72, z * .34); crown(p - z * .24, y - z * .52, z * .24); crown(p + z * .25, y - z * .55, z * .25);
+  }
+}
+
 /** Pines or cacti, cut from the same sheet as layer i. None on the one that carries the cairns. */
 function plant(sheet, g, i) {
-  if (g.scene === 'MOUNTAIN' || i === 1 || i > 4) return;
+  if (!['SNOW', 'DESERT', 'FOREST'].includes(g.scene) || i === 1 || i > 4) return;
   const pines = g.scene !== 'DESERT', forest = g.scene === 'FOREST', gap = g.w * (forest ? .06 + .016 * i : .17 + .05 * i);
   const shape = (...q) => { q.forEach((v, n) => n ? sheet.lineTo(...v) : sheet.moveTo(...v)); sheet.closePath(); };
   const post = (x, foot, top, half) => shape([x - half, foot], ...Array.from({ length: 9 }, (_, a) => [x - half * cos(Math.PI * a / 8), top + half - half * sin(Math.PI * a / 8)]), [x + half, foot]);
@@ -111,6 +171,14 @@ function draw(c, g, L, f) {
       c.lineTo(mx + sin(-.5) * along - cos(-.5) * out, my - cos(-.5) * along - sin(-.5) * out);
     }
     c.fillStyle = `rgba(241,238,220,${L.night})`; c.fill();
+  }
+
+  if (g.scene === 'OCEAN' && L.night <= .6) {
+    c.strokeStyle = css(L.stops[1], .8 * (1 - L.night)); c.lineWidth = r * .07;
+    for (const [gx, gy, size] of GULLS) {
+      const x = w * gx, y = g.summitY + g.rise * gy, z = r * size;
+      c.beginPath(); c.moveTo(x - z, y - z * .22); c.lineTo(x - z * .55, y - z * .42); c.lineTo(x, y); c.lineTo(x + z * .55, y - z * .42); c.lineTo(x + z, y - z * .22); c.stroke();
+    }
   }
 
   c.fillStyle = css(L.slope); c.fill(trace(g.ridge, 140, true));
@@ -178,16 +246,26 @@ function draw(c, g, L, f) {
     DROPS.forEach(([x, y], i) => dot(x * w + sin(f.time * .6 + i) * w * .01, (y + f.time * (.02 + .015 * (i % 3))) % 1 * h, min(w, h) * (.0022 + .0013 * (i % 4))));
   }
 
+  if (g.scene === 'AUTUMN') DROPS.slice(0, 26).forEach(([px, py], i) => {
+    const y = (py + f.time * (.025 + .012 * (i % 3))) % 1 * h, x = (px + f.time * .012) % 1 * w + sin(f.time * .9 + i) * w * .02;
+    const turn = i * 1.3 + f.time * (.5 + .2 * (i % 3)), z = min(w, h) * .011 * (.8 + .2 * (i % 4)), dx = cos(turn) * z, dy = sin(turn) * z;
+    c.fillStyle = css(mix(PAPERS.AUTUMN[2 + i % 3], NIGHT_PAPER, L.night * .55), .95);
+    poly([x - dx, y - dy], [x - dy * .5, y + dx * .5], [x + dx, y + dy], [x + dy * .5, y - dx * .5]);
+  });
+
   // Stacked paper, back to front
   PAPERS[g.scene].forEach((base, i) => {
     const y = x => g.layer(x, i), sheet = trace(y, 120, true), col = mix(mix(base, L.stops[2], .12), NIGHT_PAPER, L.night * .6);
-    plant(sheet, g, i);
+    const panes = g.scene === 'CITY' ? buildings(sheet, g, i) : null, foam = g.scene === 'OCEAN' && i >= SEA;
+    if (g.scene === 'OCEAN') boats(sheet, g, i); else if (g.scene === 'AUTUMN') trees(sheet, g, i); else plant(sheet, g, i);
     c.save(); c.translate(w * .004, w * .012); c.fillStyle = 'rgba(0,0,0,.35)'; c.fill(sheet); c.restore();
     c.fillStyle = css(col); c.fill(sheet);
+    // Dark panes by day, lit ones by lamp and by night.
+    if (panes) { c.fillStyle = css(mix(mix(col, BLACK, .2), hex(0xFFDC96), f.lamp ? .9 : L.night ** .6 * .9)); c.fill(panes); }
     c.save(); c.clip(sheet); c.lineWidth = max(.7, w / 720); c.strokeStyle = i < 2 ? css(mix(col, WHITE, .5), .45) : css(mix(col, BLACK, .35), .5);
     for (let k = 1; k < 5; k++) c.stroke(trace(x => y(x) + g.rise * (.032 * k + sin(x / w * (19 + k * 7) + i * 1.9 + k) * .008 * k), 120));
     c.restore();
-    c.strokeStyle = css(mix(col, L.stops[1], .5), .7); c.lineWidth = w / 500; c.stroke(trace(y, 120));
+    c.strokeStyle = foam ? css(mix(col, WHITE, .65 - .3 * L.night), .9) : css(mix(col, L.stops[1], .5), .7); c.lineWidth = w / (foam ? 260 : 500); c.stroke(trace(y, 120));
     if (i === 1) {
       c.fillStyle = css(mix(col, WHITE, .55)); const q = min(w, h * 1.2) * .009;
       const oval = (x, top, bottom, half) => { c.beginPath(); c.ellipse(x, (top + bottom) / 2, half, (bottom - top) / 2, 0, 0, TAU); c.fill(); };
@@ -221,7 +299,11 @@ export function still(canvas, { progress = 0, hour = null, cairns = 0, mist = 0,
   const w = canvas.clientWidth, h = canvas.clientHeight, k = min(2, devicePixelRatio || 1), c = canvas.getContext('2d');
   if (!w || !h) return;
   canvas.width = w * k; canvas.height = h * k; c.scale(k, k);
-  draw(c, geometry(w, h, scene), lightAt(hour, scene), { progress, cairns, mist, moon, phase: 0, dust: 0, time: 0, pushing: false });
+  paintScene(c, w, h, { progress, hour, cairns, mist, moon, scene });
+}
+/** The scene as part of another drawing, from its top left corner. */
+export function paintScene(c, w, h, { progress = 0, hour = null, cairns = 0, mist = 0, moon = true, scene = 'MOUNTAIN', pushing = false } = {}) {
+  draw(c, geometry(w, h, scene), lightAt(hour, scene), { progress, cairns, mist, moon, lamp: hour == null, phase: 0, dust: 0, time: 0, pushing });
 }
 
 /** Keeps a canvas at its target: set({ progress, hour, cairns, focusing, mist, scene }). It only draws while something moves. */
@@ -230,7 +312,7 @@ export function climb(canvas, first, onLight) {
   let to = { progress: 0, hour: null, cairns: 0, focusing: false, moon: true, mist: 0, scene: 'MOUNTAIN', ...first }, L = lightAt(to.hour, to.scene), from = L, goal = L, fade = 1;
   let progress = first.from ?? to.progress, phase = 0, dust = 0, time = 0, last = 0, frame = 0, g, seen = true;
   const wake = () => { if (!frame && seen) { last = 0; frame = requestAnimationFrame(tick); } };
-  const paint = pushing => { if (g) draw(c, g, L, { progress, phase, dust, pushing, cairns: to.cairns, moon: to.moon, mist: to.mist, time }); };
+  const paint = pushing => { if (g) draw(c, g, L, { progress, phase, dust, pushing, cairns: to.cairns, lamp: to.hour == null, moon: to.moon, mist: to.mist, time }); };
   function tick(now) {
     frame = 0;
     const dt = last ? min(.05, (now - last) / 1000) : 0; last = now;

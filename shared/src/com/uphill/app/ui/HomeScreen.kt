@@ -75,6 +75,7 @@ import com.uphill.app.data.describe
 import com.uphill.app.data.readPlan
 import com.uphill.app.data.repeatOf
 import com.uphill.app.data.timeText
+import com.uphill.app.data.weekToShow
 import com.uphill.app.platform.rememberFeedback
 import com.uphill.app.platform.rememberNotifications
 import com.uphill.app.scene.SceneModel
@@ -92,6 +93,7 @@ import kotlinx.coroutines.delay
 fun HomeScreen(
     state: AppState,
     today: LocalDate,
+    evening: Boolean,
     navigator: Navigator,
     contentPadding: PaddingValues,
     showScene: Boolean,
@@ -135,6 +137,27 @@ fun HomeScreen(
             item { ProgressSegments(state.tasksOn(today), Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) }
         } else {
             item { VSpace(14.dp) }
+        }
+
+        state.weekToShow(today, evening)?.let { week ->
+            item(key = "week") {
+                Column(
+                    Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp)).background(P.surface).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("Look back on your week", style = Type.body.copy(fontWeight = FontWeight.Bold), color = P.text)
+                    Text(weekFacts(week), style = Type.caption, color = P.textSecondary)
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton("Look back", primary = true) {
+                            navigator.week = week.start
+                            navigator.tab = TAB_CLIMBS
+                            TaskStore.sawWeek(week.start)
+                        }
+                        PillButton("Not now", primary = false) { TaskStore.sawWeek(week.start) }
+                    }
+                }
+            }
         }
 
         if (leftovers.isNotEmpty() && navigator.list == LIST_TODAY) {

@@ -53,8 +53,8 @@ data class FocusSession(
         ((now - startedAt).toFloat() / (endsAt - startedAt).coerceAtLeast(1)).coerceIn(0f, 1f)
 }
 
-/** Where the climb takes place. */
-enum class Scene(val label: String) { MOUNTAIN("Mountain"), SNOW("Snow"), DESERT("Desert"), FOREST("Forest") }
+/** Where the climb takes place. New ones go last: when two devices disagree, syncing prefers the later one, and versions that don't know it give in. */
+enum class Scene(val label: String) { MOUNTAIN("Mountain"), SNOW("Snow"), DESERT("Desert"), FOREST("Forest"), OCEAN("Ocean"), CITY("City"), AUTUMN("Autumn") }
 
 /** How the scene is lit: a fixed warm lamp like a paper lightbox, or light that follows the clock. */
 enum class LightMode { LAMP, CLOCK }
@@ -82,6 +82,8 @@ data class Settings(
     val eveningNudge: Int = 0,
     /** Computers only: which keys open the small "Add a task" bar from any other app, as numbered there; 0 for none. */
     val quickKeys: Int = 0,
+    /** The Monday of the last week whose look back was opened or waved away on this device. */
+    val seenWeek: String = "",
 )
 
 data class AppState(

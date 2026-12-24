@@ -77,6 +77,17 @@
             android:name=".platform.UpdateReceiver"
             android:exported="false" />
 
+        <!-- Hands the picture of a week to the app it is shared with, and nothing else. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.pictures"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_pictures" />
+        </provider>
+
         <service
             android:name=".wallpaper.UphillWallpaperService"
             android:exported="true"
@@ -100,6 +111,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/task_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SmallWidgetReceiver"
+            android:exported="true"
+            android:label="@string/small_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/small_widget_info" />
         </receiver>
     </application>
 </manifest>

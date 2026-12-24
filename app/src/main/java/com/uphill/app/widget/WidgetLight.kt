@@ -8,7 +8,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import androidx.glance.appwidget.updateAll
 import com.uphill.app.data.QUARTERS
 import com.uphill.app.data.TaskStore
 import com.uphill.app.data.quarterNow
@@ -40,14 +39,15 @@ object WidgetLight {
         _quarter.value = now
         wait(app, (1..QUARTERS).firstOrNull { settings.widgetPalette((now + it) % QUARTERS) != settings.widgetPalette(now) }?.let { now + it })
         if (!changed) return done()
-        scope.launch { try { TaskWidget().updateAll(app) } finally { done() } }
+        scope.launch { try { updateWidgets(app) } finally { done() } }
     }
 
     /** Asks for a call once [quarter] of today begins, which may be past midnight. Never wakes a sleeping phone: nobody is looking. */
     private fun wait(app: Context, quarter: Int?) {
         val alarms = app.getSystemService(AlarmManager::class.java)
         val call = PendingIntent.getBroadcast(app, 0, Intent(app, WidgetLightReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val placed = AppWidgetManager.getInstance(app)?.getAppWidgetIds(ComponentName(app, TaskWidgetReceiver::class.java))?.isNotEmpty() == true
+        val placed = listOf(TaskWidgetReceiver::class.java, SmallWidgetReceiver::class.java)
+            .any { AppWidgetManager.getInstance(app)?.getAppWidgetIds(ComponentName(app, it))?.isNotEmpty() == true }
         if (quarter == null || !placed) return alarms.cancel(call)
         val at = LocalDate.now().plusDays((quarter / QUARTERS).toLong()).atTime(quarter % QUARTERS / 4, quarter % 4 * 15, 1)
             .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

@@ -124,6 +124,8 @@ textarea.field { height: auto; padding: 12px 14px; font: inherit; color: inherit
 .sums b { display: block; color: var(--text); font-size: 32px; line-height: 1.15; font-weight: 750; letter-spacing: -.03em; }
 .month { display: flex; align-items: center; padding: 24px 8px 6px 20px; }
 .month div { flex: 1; }
+.card .month { padding: 0; margin: -8px -10px 0 0; }
+#poster { display: block; width: 100%; max-width: 360px; height: auto; margin: 14px 0; border-radius: 16px; }
 .month :disabled { opacity: .25; cursor: default; }
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); max-width: 480px; padding: 0 12px; text-align: center; }
 .cal span { padding: 6px 0; font-size: 13px; color: var(--faint); }

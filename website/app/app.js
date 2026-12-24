@@ -1,5 +1,5 @@
-import { climb, still } from '/assets/scene.js';
-import { openStore, listOn, laterThan, share, leftovers, repeatOf, repeatText, sceneOf, streak, bestStreak, focusByDay, duration, plus, weekday, WEIGHTS, EVERY_DAY, MAX_NOTE, MAX_STEP, MAX_STEPS } from '/app/store.js';
+import { climb, paintScene, still } from '/assets/scene.js';
+import { openStore, listOn, laterThan, share, leftovers, repeatOf, repeatText, sceneOf, streak, bestStreak, focusByDay, duration, plus, week, weekStart, weekText, weekToShow, weekday, KEEP_DAYS, WEIGHTS, EVERY_DAY, MAX_NOTE, MAX_STEP, MAX_STEPS } from '/app/store.js';
 import { readPlan, describe, dayName, timeText } from '/app/quick.js';
 import { openSync } from '/app/sync.js';
 
@@ -57,12 +57,13 @@ const installed = navigator.standalone || matchMedia('(display-mode: standalone)
 const pages = { home, focus, climbs, settings };
 /** Which tasks Home lists; also how many days ahead each list begins. */
 const TODAY = 0, TOMORROW = 1, LATER = 2;
-let page = 'home', list = TODAY, draft = '', asTyped = false, opened = null, weight = 2, picked = null, custom = {}, month = store.today().slice(0, 7), day = store.today(), prompt = null, hintClosed = false;
-try { hintClosed = !!storage.getItem('uphill.hint'); } catch { /* blocked */ }
+let page = 'home', list = TODAY, draft = '', asTyped = false, opened = null, weight = 2, picked = null, custom = {}, month = store.today().slice(0, 7), day = store.today(), monday = weekStart(day), poster = false, wanted = null, seenWeek = '', prompt = null, hintClosed = false;
+try { hintClosed = !!storage.getItem('uphill.hint'); seenWeek = storage.getItem('uphill.week') ?? ''; } catch { /* blocked */ }
 
 function go() {
   page = location.hash.slice(1) in pages ? location.hash.slice(1) : 'home';
   opened = null; custom = {}; day = store.today(); month = day.slice(0, 7);
+  monday = wanted ?? weekStart(day); poster = !!wanted; wanted = null;
   if (page === 'settings') sync.check();
   render(); scrollTo(0, 0);
 }
@@ -76,7 +77,7 @@ function toast(text) {
 // ---------------------------------------------------------------- Home
 
 function home(s) {
-  const today = store.today(), on = plus(today, list), tasks = list === LATER ? laterThan(s, plus(today, 1)) : listOn(s, on), cap = s.settings.dailyCap, old = leftovers(s, today), todays = listOn(s, today);
+  const today = store.today(), on = plus(today, list), tasks = list === LATER ? laterThan(s, plus(today, 1)) : listOn(s, on), cap = s.settings.dailyCap, old = leftovers(s, today), todays = listOn(s, today), back = weekToShow(s, today, new Date().getHours() >= 17, seenWeek);
   return [
     h('header', { class: 'head', k: 'head' }, h('h1', null, 'Today'), h('p', null, longDay(today) + (streak(s, today) ? ` · ${streak(s, today)}-day streak` : ''))),
     h('div', { class: 'steps', k: 'steps', 'aria-hidden': 'true' }, todays.sort((a, b) => b.done - a.done).map(t => h('i', null, h('b', { style: `width:${share(t) * 100}%` })))),
@@ -84,6 +85,8 @@ function home(s) {
       h('p', { class: 'note' }, 'Press Share, then Add to Home Screen. Do this before you add your tasks: the Home Screen version starts its own list, and Safari may clear this one if you don\u2019t open it for a week.'),
       pill('Got it', () => { hintClosed = true; try { storage.setItem('uphill.hint', '1'); } catch { /* blocked */ } render(); })),
     store.failed && h('section', { class: 'card', k: 'failed', role: 'alert' }, h('h2', null, 'Your browser isn\u2019t keeping your tasks'), h('p', { class: 'note' }, 'They will be gone when you close this page. A private window or blocked site data is the usual reason.')),
+    back && h('section', { class: 'card', k: 'week' }, h('h2', null, 'Look back on your week'), h('p', { class: 'note' }, weekFacts(back)),
+      h('div', { class: 'pills' }, pill('Look back', () => { wanted = back.start; saw(back.start); location.hash = 'climbs'; }, true), pill('Not now', () => { saw(back.start); render(); }))),
     old.length > 0 && h('section', { class: 'card', k: 'old' }, h('h2', null, `${old.length} unfinished from before`), h('p', { class: 'note' }, 'Bring them into today, or let them go.'),
       h('div', { class: 'pills' }, pill('Carry over', store.carryOver, true), pill('Let go', store.letGo))),
     h('div', { class: 'days', k: 'days' }, ['Today', 'Tomorrow', 'Later'].map((text, v) => h('button', { type: 'button', 'aria-pressed': String(list === v), onclick: () => { list = v; opened = null; render(); } }, text)), list !== LATER && h('span', null, `${tasks.length} of ${cap}`)),
@@ -269,14 +272,55 @@ function number(key, options, now, unit, low, high, advice) {
 
 // ---------------------------------------------------------------- Climbs
 
+function saw(start) { seenWeek = start; try { storage.setItem('uphill.week', start); } catch { /* blocked */ } }
+const daysFinished = w => count(w.finished.length, 'day') + ' finished';
+const weekFacts = w => !w.tasksDone && !w.finished.length && !w.focus ? 'Nothing finished yet' : [daysFinished(w), count(w.tasksDone, 'task') + ' done', w.focus && `${duration(w.focus)} of focus`].filter(Boolean).join(' · ');
+/** One week in a line, which opens into a picture to keep or share. */
+function weekLook(s, today, first) {
+  const w = week(s, monday, today), earliest = weekStart([first, plus(today, 6 - KEEP_DAYS)].sort()[1]), by = n => () => { monday = plus(monday, n); render(); };
+  const name = today <= plus(monday, 6) ? 'This week' : today <= plus(monday, 13) ? 'Last week' : weekText(monday), open = poster && w.tasksDone > 0;
+  return h('section', { class: 'card', k: 'week' }, h('div', { class: 'month' }, h('div', null, h('h2', null, name)),
+    h('button', { type: 'button', class: 'icon', 'aria-label': 'Earlier week', disabled: monday <= earliest, onclick: by(-7) }, icon('M15.5 4 17 5.5 10.5 12l6.5 6.5-1.5 1.5-8-8z')),
+    h('button', { type: 'button', class: 'icon', 'aria-label': 'Later week', disabled: monday >= weekStart(today), onclick: by(7) }, icon('M8.500 4 7 5.500 13.500 12 7 18.500 8.500 20l8-8z'))),
+    h('p', { class: 'note', k: 'facts' }, weekFacts(w)),
+    open && h('canvas', { id: 'poster', k: 'poster', width: 1080, height: 1350, role: 'img', 'aria-label': `${weekText(monday)}: ${weekFacts(w)}` }),
+    w.tasksDone > 0 && h('div', { class: 'pills', k: 'do' }, open ? [canShare() && pill('Share', sharePoster, true), pill('Save picture', savePoster, !canShare()), pill('Close', () => { poster = false; render(); })] : pill('Look back', () => { poster = true; render(); }, true)));
+}
+const LAMPS = { MOUNTAIN: ['#140c07', '#f7eee1', '#f2a33a'], SNOW: ['#17243a', '#eef4fc', '#a9c8f0'], DESERT: ['#35120c', '#ffebd6', '#ffa35c'], FOREST: ['#10231a', '#edf5e6', '#b4d46a'], OCEAN: ['#0a2836', '#e9f6f5', '#7fd0cf'], CITY: ['#231b33', '#f5edf3', '#ffb48c'], AUTUMN: ['#32150b', '#fff0da', '#ffb93f'] };
+const NIGHT = ['#141b33', '#e8eefb', '#9db5e8'], DAWN = ['#3b2238', '#ffede4', '#ffa98f'], DAY = ['#fff4dc', '#2a1608', '#a8570f'], DUSK = ['#3a1209', '#ffe9d2', '#ff9a52'];
+const hourColors = hour => hour < 5.5 || hour >= 19.5 ? NIGHT : hour < 7.75 ? DAWN : hour < 17.25 ? DAY : DUSK;
+/** The week as a poster, 360 units wide and saved at three times that; the apps draw the same one (WeekLook.kt). */
+function drawPoster(canvas, s) {
+  const w = week(s, monday, store.today()), f = sceneOf(s), [bg, text, accent] = f.hour == null ? LAMPS[f.scene] : hourColors(f.hour), c = canvas.getContext('2d');
+  c.setTransform(3, 0, 0, 3, 0, 0); c.fillStyle = bg; c.fillRect(0, 0, 360, 450);
+  c.save(); c.beginPath(); c.rect(0, 0, 360, 250); c.clip(); paintScene(c, 360, 250, { progress: w.share, hour: f.hour, cairns: w.finished.length, scene: f.scene, pushing: w.share < 1 }); c.restore();
+  const say = (words, x, y, size, weight, color, align = 'left', alpha = 1) => { c.globalAlpha = alpha; c.fillStyle = color; c.textAlign = align; c.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; c.fillText(words, x, y); c.globalAlpha = 1; };
+  say(daysFinished(w), 22, 288, 23, 700, text); say(weekText(monday), 338, 288, 13, 400, text, 'right', .72);
+  for (let i = 0; i < 7; i++) {
+    const x = 38 + i * 284 / 6, y = 322;
+    c.beginPath(); c.arc(x, y, w.finished.includes(plus(monday, i)) ? 16 : 15.25, 0, Math.PI * 2);
+    if (w.finished.includes(plus(monday, i))) { c.fillStyle = accent; c.fill(); c.strokeStyle = bg; c.lineWidth = 2.2; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(x - 6, y + .5); c.lineTo(x - 2, y + 4.5); c.lineTo(x + 6.5, y - 4.5); c.stroke(); }
+    else { c.globalAlpha = .35; c.strokeStyle = text; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = 1; say('MTWTFSS'[i], x, y + 4.6, 13, 500, text, 'center', .72); }
+  }
+  const clock = m => m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
+  const figures = [[String(w.tasksDone), w.tasksDone === 1 ? 'task done' : 'tasks done'], w.focus && [clock(w.focus), 'of focus'], w.best && [new Date(Date.parse(w.best)).toLocaleDateString('en', { weekday: 'short', timeZone: 'UTC' }), 'best day']].filter(Boolean);
+  figures.forEach(([number, label], i) => { const x = 22 + i * (316 + 12) / figures.length; say(number, x, 372, 20, 700, accent); say(label, x, 390, 12, 400, text, 'left', .72); });
+  say('Uphill', 22, 432, 12, 700, text); say('getuphill.vercel.app', 338, 432, 12, 400, text, 'right', .72);
+}
+const posterFile = () => new Promise(r => $('poster').toBlob(b => r(b && new File([b], `Uphill week ${monday}.png`, { type: 'image/png' })), 'image/png'));
+const canShare = () => { try { return touch.matches && !!navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] }); } catch { return false; } };
+async function sharePoster() { const file = await posterFile(); try { if (file) await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('It couldn\u2019t be shared. Try saving it.'); } }
+async function savePoster() { const file = await posterFile(); if (file) download(file, file.name); else toast('It couldn\u2019t be saved. Try again.'); }
+
 function climbs(s) {
   const today = store.today(), minutes = focusByDay(s), inMonth = s.summits.filter(d => d.startsWith(month)).length, focused = Object.entries(minutes).reduce((n, [d, m]) => n + (d.startsWith(month) ? m : 0), 0);
-  const first = [today, ...s.summits, ...Object.keys(minutes), ...s.tasks.map(t => t.date)].sort()[0].slice(0, 7), [y, m] = month.split('-').map(Number);
+  const oldest = [today, ...s.summits, ...Object.keys(minutes), ...s.tasks.map(t => t.date)].sort()[0], first = oldest.slice(0, 7), [y, m] = month.split('-').map(Number);
   const length = new Date(Date.UTC(y, m, 0)).getUTCDate(), turn = by => () => { month = new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7); render(); };
   const tasks = listOn(s, day), sum = (n, text) => h('div', null, h('b', null, String(n)), text);
   return [
     h('header', { class: 'head', k: 'head' }, h('h1', null, 'Climbs'), h('p', null, s.summits.length ? 'Every day you reached the top' : 'Finish every task of a day and it shows up here')),
     h('div', { class: 'sums', k: 'sums' }, sum(streak(s, today), 'day streak'), sum(bestStreak(s), 'best streak'), sum(s.summits.length, s.summits.length === 1 ? 'day finished' : 'days finished')),
+    weekLook(s, today, oldest),
     h('div', { class: 'month', k: 'month' }, h('div', null, h('h2', null, new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })), h('p', { class: 'note' }, count(inMonth, 'day') + ' finished' + (focused ? ` · ${duration(focused)} of focus` : ''))),
       h('button', { type: 'button', class: 'icon', 'aria-label': 'Earlier month', disabled: month <= first, onclick: turn(-1) }, icon('M15.5 4 17 5.5 10.5 12l6.5 6.5-1.5 1.5-8-8z')),
       h('button', { type: 'button', class: 'icon', 'aria-label': 'Later month', disabled: month >= today.slice(0, 7), onclick: turn(1) }, icon('M8.500 4 7 5.500 13.500 12 7 18.500 8.500 20l8-8z'))),
@@ -298,7 +342,7 @@ function settings(s) {
   return [
     h('header', { class: 'head', k: 'head' }, h('h1', null, 'Settings')),
     part('theme', 'Appearance', null, choice('Appearance', [['SYSTEM', 'System'], ['LIGHT', 'Light'], ['DARK', 'Dark']], g.theme, theme => store.set({ theme }))),
-    part('scene', 'Scene', null, h('div', { class: 'scenes', role: 'radiogroup', 'aria-label': 'Scene' }, [['MOUNTAIN', 'Mountain'], ['SNOW', 'Snow'], ['DESERT', 'Desert'], ['FOREST', 'Forest']].map(([v, text]) =>
+    part('scene', 'Scene', null, h('div', { class: 'scenes', role: 'radiogroup', 'aria-label': 'Scene' }, [['MOUNTAIN', 'Mountain'], ['SNOW', 'Snow'], ['DESERT', 'Desert'], ['FOREST', 'Forest'], ['OCEAN', 'Ocean'], ['CITY', 'City'], ['AUTUMN', 'Autumn']].map(([v, text]) =>
       h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === g.scene), onclick: () => store.set({ scene: v }) }, h('div', null, h('canvas', { 'data-scene': v, 'aria-hidden': 'true' })), text)))),
     part('light', 'Scene light', 'Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.', choice('Scene light', [['LAMP', 'Warm lamp'], ['CLOCK', 'Follow the clock']], g.light, light => store.set({ light }))),
     part('cap', 'Tasks per day', null, number('dailyCap', [3, 5, 7, 10], g.dailyCap, 'tasks', 1, 99,
@@ -324,8 +368,9 @@ function syncing(part) {
     y.problem === 'SIGN_IN' && pill('Sign in', signIn, true), pill('Turn off', sync.turnOff)));
 }
 function signIn() { if (navigator.onLine === false) toast('Signing in needs the internet.'); else sync.signIn(); }
-function saveCopy() {
-  const link = h('a', { href: URL.createObjectURL(new Blob([store.save()], { type: 'application/json' })), download: `uphill-${store.today()}.json` });
+function saveCopy() { download(new Blob([store.save()], { type: 'application/json' }), `uphill-${store.today()}.json`); }
+function download(blob, name) {
+  const link = h('a', { href: URL.createObjectURL(blob), download: name });
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 async function restore(e) {
@@ -361,6 +406,7 @@ function render() {
     if (Math.abs(by) > 1) r.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
   }
   const f = sceneOf(s);
+  if ($('poster')) drawPoster($('poster'), s);
   document.querySelectorAll('canvas[data-scene]').forEach(c => still(c, { ...f, scene: c.dataset.scene }));
 }
 

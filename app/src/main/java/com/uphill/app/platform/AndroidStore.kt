@@ -1,11 +1,10 @@
 package com.uphill.app.platform
 
 import android.content.Context
-import androidx.glance.appwidget.updateAll
 import com.uphill.app.data.Sync
 import com.uphill.app.data.TaskStore
-import com.uphill.app.widget.TaskWidget
 import com.uphill.app.widget.WidgetLight
+import com.uphill.app.widget.updateWidgets
 
 /** Opens the task store in the app's private storage and keeps the home-screen widget in step. */
 fun TaskStore.init(context: Context) {
@@ -15,7 +14,7 @@ fun TaskStore.init(context: Context) {
         Notifier.refresh(app)
         syncSoon(app)
         WidgetLight.follow(app)
-        TaskWidget().updateAll(app)
+        updateWidgets(app)
     }
     Notifier.refresh(app)
     WidgetLight.follow(app)

@@ -34,6 +34,9 @@ enum class WidgetTheme(val label: String, val hour: Float) {
             Scene.SNOW -> WidgetPalette(0x17243A, 0xEEF4FC, 0xA9C8F0)
             Scene.DESERT -> WidgetPalette(0x35120C, 0xFFEBD6, 0xFFA35C)
             Scene.FOREST -> WidgetPalette(0x10231A, 0xEDF5E6, 0xB4D46A)
+            Scene.OCEAN -> WidgetPalette(0x0A2836, 0xE9F6F5, 0x7FD0CF)
+            Scene.CITY -> WidgetPalette(0x231B33, 0xF5EDF3, 0xFFB48C)
+            Scene.AUTUMN -> WidgetPalette(0x32150B, 0xFFF0DA, 0xFFB93F)
         }
 
         /** The mountain's. */

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,8 +81,8 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
 /** Each scene as it would look right now, today's boulder included. */
 @Composable
 private fun SceneChoice(state: AppState) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Scene.entries.forEach { scene ->
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Scene.entries.chunked(4).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        row.forEach { scene ->
             val on = scene == state.settings.scene
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).selectable(on, role = Role.RadioButton) { TaskStore.setScene(scene) },
@@ -93,7 +94,8 @@ private fun SceneChoice(state: AppState) {
                 Text(scene.label, style = Type.label, color = if (on) P.text else P.textSecondary, maxLines = 1, modifier = Modifier.padding(vertical = 6.dp))
             }
         }
-    }
+        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+    } } }
 }
 
 @Composable

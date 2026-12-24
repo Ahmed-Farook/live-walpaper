@@ -7,7 +7,7 @@ a live wallpaper and a home-screen widget.
 
 ![The app in light and dark mode: Home, Climbs, Settings, a task's options and a focus session](docs/app.png)
 
-![The live wallpaper in its four scenes: Mountain, Snow and Desert with the warm lamp, and Forest following the clock at night, with every task done](docs/wallpaper.png)
+![The live wallpaper in four of its scenes: Mountain, Snow and Desert with the warm lamp, and Forest following the clock at night, with every task done](docs/wallpaper.png)
 
 ![The desktop app on Mac in dark mode and on Windows in light mode](docs/desktop.png)
 
@@ -49,9 +49,10 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
 - **Reminders**: press **⋯** on a task and pick a time, or turn on one **Evening nudge** in Settings for days that aren't finished.
   On Windows they come while Uphill is open.
 - **Climbs**: a calendar of the days you finished, with your streaks and focus time.
+- **Weekly look back**: from Sunday evening Uphill sums up your week, with a picture you can save or share. Earlier weeks are in **Climbs**.
 - **Focus**: pick a task and a length (up to three hours); the climber pushes slowly while the ring
   timer runs, and the task completes when it ends.
-- **Scenes**: Mountain, Snow, Desert or Forest, in the app, on the wallpaper and on the widget.
+- **Scenes**: Mountain, Snow, Desert, Forest, Ocean, City or Autumn, in the app, on the wallpaper and on the widget.
 - **Settings**: light or dark mode, warm lamp or light that follows the clock, focus length, tasks per day, and the
   live wallpaper on or off.
 - **Desktop**: a wide window fills one side with the scene; a narrow one looks like the phone app. New task is
@@ -72,6 +73,7 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
 - **Desktop widget** (Mac, macOS 14+): right-click the desktop, choose **Edit Widgets** and search for Uphill. It ticks tasks off
   even while Uphill is closed. **+** opens Uphill, ready for a new task.
 - **Home-screen widget** (Android): check off and add tasks without opening the app. The wallpaper reacts straight away.
+  The small one keeps to a single line: your next task and how far up the hill you are.
 - **Widget colors**: the widget follows the wallpaper from dawn to night, keeps one of those looks, or wears any background, text and
   circle colors you pick. They are at the bottom of Settings, with opacity on Android.
 
@@ -96,7 +98,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it wi
 | `shared/…/scene/SceneRenderer.kt` | Draws the scene on every platform |
 | `app/…/wallpaper/UphillWallpaperService.kt` | The live wallpaper; draws only while visible, about 30 fps while moving, otherwise once a minute |
 | `shared/…/ui/` | The screens: `App.kt` (tabs and the two-pane layout), Home, Focus and Settings, and `Theme.kt` (design tokens and components) |
-| `app/…/widget/TaskWidget.kt` | The home-screen widget |
+| `app/…/widget/TaskWidget.kt`, `SmallWidget.kt` | The home-screen widgets |
 | `app/…/platform/`, `desktop/…/platform/` | What differs per system: drawing calls, haptics or sound, storage |
 | `desktop/…/Main.kt` | The desktop window, Mac menus and shortcuts |
 | `shared/…/data/QuickAdd.kt` | Understands days, times and repeats typed with a task; `tools/quick-add.txt` checks it and its twin on the web |

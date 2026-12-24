@@ -24,6 +24,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
@@ -48,7 +49,13 @@ import com.uphill.app.ui.AddTaskActivity
 import com.uphill.app.ui.MainActivity
 import com.uphill.app.ui.WidgetColors
 
-private fun fixed(c: Color) = ColorProvider(day = c, night = c)
+internal fun fixed(c: Color) = ColorProvider(day = c, night = c)
+
+/** Redraws every widget on the home screen, whichever kind. */
+suspend fun updateWidgets(context: Context) {
+    TaskWidget().updateAll(context)
+    SmallWidget().updateAll(context)
+}
 
 /** Home-screen widget: tick off today's rocks without opening the app; the wallpaper follows. */
 class TaskWidget : GlanceAppWidget() {
@@ -123,7 +130,7 @@ class TaskWidget : GlanceAppWidget() {
     }
 }
 
-private val TaskIdKey = ActionParameters.Key<Long>("taskId")
+internal val TaskIdKey = ActionParameters.Key<Long>("taskId")
 
 class ToggleTask : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {

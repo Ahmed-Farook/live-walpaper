@@ -32,7 +32,7 @@ object TaskStore {
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
 
-    private const val KEEP_DAYS = 45L
+    const val KEEP_DAYS = 45L
     /** Longer than tasks are kept, so a device that was away can't bring one back. */
     private const val KEEP_GONE = 60 * 24 * 3600_000L
     /** On top of the above: a bit over a year of focus sessions. */
@@ -257,6 +257,8 @@ object TaskStore {
 
     fun dismissUpdate(version: String) = update { it.copy(settings = it.settings.copy(dismissedUpdate = version)) }
 
+    fun sawWeek(start: LocalDate) = update { it.copy(settings = it.settings.copy(seenWeek = "$start")) }
+
     fun setDesktopWallpaper(on: Boolean) = update { it.copy(settings = it.settings.copy(desktopWallpaper = on)) }
 
     /**
@@ -383,6 +385,7 @@ object TaskStore {
                 dismissedUpdate = it.optString("dismissedUpdate"),
                 eveningNudge = it.optInt("eveningNudge").coerceIn(0, 23),
                 quickKeys = it.optInt("quickKeys"),
+                seenWeek = it.optString("seenWeek"),
             )
         } ?: Settings()
         val gone = json.optJSONObject("gone")?.let { g -> g.keys().asSequence().associate { it.toLong() to g.getLong(it) } } ?: emptyMap()
@@ -438,6 +441,7 @@ object TaskStore {
             put("dismissedUpdate", s.settings.dismissedUpdate)
             put("eveningNudge", s.settings.eveningNudge)
             put("quickKeys", s.settings.quickKeys)
+            put("seenWeek", s.settings.seenWeek)
         })
         s.focus?.let { f ->
             put("focus", JSONObject().apply {

@@ -3,7 +3,7 @@
 // file there and reads the others', so no two ever write the same one.
 import { clean } from './store.js';
 
-const LIGHTS = ['LAMP', 'CLOCK'], SCENES = ['MOUNTAIN', 'SNOW', 'DESERT', 'FOREST'], FIRST_SHARED_ID = 1e12;
+const LIGHTS = ['LAMP', 'CLOCK'], SCENES = ['MOUNTAIN', 'SNOW', 'DESERT', 'FOREST', 'OCEAN', 'CITY', 'AUTUMN'], FIRST_SHARED_ID = 1e12;
 
 // ---------------------------------------------------------------- what devices tell each other
 

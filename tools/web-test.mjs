@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bestStreak, clean, dayKey, duration, focusByDay, leftovers, listOn, openStore, plus, repeatText, sceneOf, streak, tasksOn, weekday } from '../website/app/store.js';
+import { bestStreak, clean, dayKey, duration, focusByDay, leftovers, listOn, openStore, plus, repeatText, sceneOf, streak, tasksOn, week, weekText, weekToShow, weekday } from '../website/app/store.js';
 import { decode, docOf, encode, join, merge } from '../website/app/sync.js';
 import { describe, readPlan } from '../website/app/quick.js';
 import { DELETE, GET, POST } from '../website/api/google.mjs';
@@ -121,6 +121,16 @@ test('streaks', () => {
   assert.equal(streak(s, '2026-12-24'), 4); assert.equal(streak(s, '2026-12-25'), 0); assert.equal(bestStreak(s), 4);
 });
 
+test('a week in review', () => {
+  const task = (id, date, done, weight = 2) => ({ id, title: 'T' + id, weight, date, done }), noon = d => String(new Date(...d.split('-').map((n, i) => i === 1 ? n - 1 : +n), 12).getTime());
+  const s = { tasks: [task(1, '2026-12-21', true, 1), task(2, '2026-12-22', true), task(3, '2026-12-22', true), task(4, '2026-12-23', false, 3), task(5, '2026-12-24', false), task(6, '2026-12-20', true)],
+    summits: ['2026-12-20', '2026-12-21', '2026-12-22'], focused: { [noon('2026-12-21')]: 25, [noon('2026-12-22')]: 50, [noon('2026-12-20')]: 100 } };
+  assert.deepEqual(week(s, '2026-12-23', '2026-12-23'), { start: '2026-12-21', finished: ['2026-12-21', '2026-12-22'], tasksDone: 3, share: 5 / 8, focus: 75, best: '2026-12-22' });
+  assert.equal(weekText('2026-12-21'), 'Dec 21 \u2013 27'); assert.equal(weekText('2026-12-28'), 'Dec 28 \u2013 Jan 3');
+  const shown = (...a) => weekToShow(s, ...a)?.start ?? null;
+  assert.deepEqual([shown('2026-12-26', true), shown('2026-12-27', false), shown('2026-12-27', true), shown('2026-12-28', false), shown('2026-12-29', true), shown('2026-12-27', true, '2026-12-21')], [null, null, '2026-12-21', '2026-12-21', null, null]);
+});
+
 test('mist rolls in on an idle afternoon', () => {
   const { store, id } = open(); store.add('A', 1);
   const at = h => sceneOf(store.state, new Date(2026, 11, 24, h)).mist;
@@ -165,7 +175,7 @@ test('syncing devices always agree', () => {
       devices.forEach(d => { d.time.now += roll(3); });
       if (roll(3) === 0) { hear(devices[i]); docs[i] = encode(docOf(store.state)); continue; }
       if (!t) store.add('New', 1); else [() => store.toggle(t.id), () => store.remove(t.id), () => store.rename(t.id, 'Name ' + step), () => store.weigh(t.id, 1 + roll(3)), () => store.repeat(t.id, 1 + roll(127)), () => store.add('New ' + step, 2),
-        () => store.arrange(tasks.map(t => t.id).reverse()), () => store.set({ scene: ['SNOW', 'DESERT'][roll(2)] }), () => store.note(t.id, ['', 'Note ' + step][roll(2)]),
+        () => store.arrange(tasks.map(t => t.id).reverse()), () => store.set({ scene: ['SNOW', 'DESERT', 'OCEAN', 'AUTUMN'][roll(4)] }), () => store.note(t.id, ['', 'Note ' + step][roll(2)]),
         () => store.steps(t.id, l => roll(3) ? [...l, { text: 'Step ' + step, done: false }] : []), () => t.steps && store.tickStep(t.id, roll(t.steps.length))][roll(11)]();
     }
     for (let round = 0; round < 3; round++) devices.forEach((d, i) => { hear(d); docs[i] = encode(docOf(d.store.state)); });
