@@ -7,6 +7,8 @@ Uphill has no server, no ads and no tracking. Nobody but you can see your tasks 
   (scene, scene light and tasks per day) in a hidden folder of your own Google Drive, and reads it on your other devices. It asks for the
   `drive.appdata` permission, which covers that folder only: it can't see your other files. It also shows you which
   Google account is in use. Nothing is sent to anyone else.
+- **Uphill in your browser** keeps your tasks in that browser, on that device. They are not sent anywhere, and they don't sync. Clearing
+  the site's data in your browser removes them.
 - **AI assistants are off until you connect one**, on a computer only. Then that AI app can read and change your tasks when you ask it
   to, and what it reads goes to the company that makes it, under that company's privacy policy. Uphill itself sends nothing. To stop,
   press **Disconnect** in Uphill's Settings, or remove Uphill in the AI app.

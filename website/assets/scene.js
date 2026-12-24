@@ -4,7 +4,7 @@ const hex = n => [n >> 16 & 255, n >> 8 & 255, n & 255];
 export const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 export const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 const WHITE = hex(0xffffff), BLACK = [0, 0, 0];
-const light = (stops, slope, figure, night) => ({ stops: stops.map(hex), slope: hex(slope), figure: hex(figure), night });
+const light = (stops, slope, figure, night, scene = 'MOUNTAIN') => ({ stops: stops.map(hex), slope: hex(slope), figure: hex(figure), night, scene });
 const LAMP = light([0xFFF4D8, 0xFFC86A, 0xEC8A2C, 0x7A360D, 0x140803], 0x1E0E05, 0x0E0603, 0);
 const NIGHT = light([0xDDE5F2, 0x91A6CE, 0x3F5080, 0x161D36, 0x05070E], 0x0B0E19, 0x05060C, 1);
 const DAWN = light([0xFFF0E4, 0xFFC0A2, 0xD9788A, 0x4E2F55, 0x0E0814], 0x180C16, 0x0C060C, .2);
@@ -12,21 +12,33 @@ const DAY = light([0xFFFDF0, 0xFFE6A0, 0xF3B45A, 0x98581F, 0x2A1408], 0x21110A, 
 const DUSK = light([0xFFE7BE, 0xFFA157, 0xD55027, 0x661C10, 0x110504], 0x1B0805, 0x0D0302, .1);
 const HOURS = [0, 4.5, 6.5, 9, 16, 18.5, 20.5, 24], KEYS = [NIGHT, NIGHT, DAWN, DAY, DAY, DUSK, NIGHT, NIGHT];
 const GLOW = [0, .16, .42, .72, 1];
-const PAPER = [0x3A1E0F, 0x59361E, 0x7E5F47, 0xA29181, 0xC3B9AE, 0xDCD5CB].map(hex), NIGHT_PAPER = hex(0x1A2036);
+const LAMPS = {
+  MOUNTAIN: LAMP,
+  SNOW: light([0xFFFAEE, 0xFFE3B8, 0xA9BEDC, 0x3E587F, 0x0C1526], 0x15233A, 0x0A101C, 0, 'SNOW'),
+  DESERT: light([0xFFF3D2, 0xFFCB7A, 0xEE7440, 0x96292A, 0x240810], 0x2A0D0A, 0x140504, 0, 'DESERT'),
+  FOREST: light([0xFFFCE0, 0xF1E58C, 0x9DB557, 0x2F5A3C, 0x07150F], 0x0B1D13, 0x050E09, 0, 'FOREST'),
+};
+const PAPERS = {
+  MOUNTAIN: [0x3A1E0F, 0x59361E, 0x7E5F47, 0xA29181, 0xC3B9AE, 0xDCD5CB].map(hex),
+  SNOW: [0x3C5474, 0x5F7C9F, 0x8AA5C4, 0xB4C8DE, 0xD5E1EE, 0xEDF3F9].map(hex),
+  DESERT: [0x5E2217, 0x87391F, 0xAE5A30, 0xCC814A, 0xE2A970, 0xF0CD9F].map(hex),
+  FOREST: [0x16351F, 0x24502F, 0x3D6D42, 0x66905E, 0x96B386, 0xC6D5B4].map(hex),
+};
+const NIGHT_PAPER = hex(0x1A2036);
 const between = (a, b, t) => ({ stops: a.stops.map((s, i) => mix(s, b.stops[i], t)), slope: mix(a.slope, b.slope, t),
-  figure: mix(a.figure, b.figure, t), night: a.night + (b.night - a.night) * t });
+  figure: mix(a.figure, b.figure, t), night: a.night + (b.night - a.night) * t, scene: b.scene });
 /** The light at an hour of the day; null is the warm lamp. */
-export const lightAt = hour => {
-  if (hour == null) return LAMP;
+export const lightAt = (hour, scene = 'MOUNTAIN') => {
+  if (hour == null) return LAMPS[scene];
   const h = (hour % 24 + 24) % 24;
   let i = 0; while (i < HOURS.length - 2 && h >= HOURS[i + 1]) i++;
-  return between(KEYS[i], KEYS[i + 1], (h - HOURS[i]) / (HOURS[i + 1] - HOURS[i]));
+  return { ...between(KEYS[i], KEYS[i + 1], (h - HOURS[i]) / (HOURS[i + 1] - HOURS[i])), scene };
 };
 const luminance = c => { const f = v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
 const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const rnd = random(7), STARS = Array.from({ length: 70 }, () => [rnd(), rnd() * .55, rnd()]);
+const rnd = random(7), STARS = Array.from({ length: 70 }, () => [rnd(), rnd() * .55, rnd()]), DROPS = Array.from({ length: 60 }, () => [rnd(), rnd()]);
 
-function geometry(w, h) {
+function geometry(w, h, scene) {
   const r = min(w, h) * .075, tall = h > 1.4 * w, footY = (tall ? .62 : .92) * h, rise = tall ? min(.4 * h, .62 * w) : .6 * h;
   const summitY = footY - rise, P = [[-.05 * w, footY], [.25 * w, footY - rise * .05], [.55 * w, summitY + rise * .15], [.82 * w, summitY]];
   const N = 240, xs = [], ys = [], cum = [0];
@@ -43,16 +55,36 @@ function geometry(w, h) {
   };
   const at = s => { s = max(0, min(cum[N], s)); const i = find(cum, s); return [i, (s - cum[i]) / (cum[i + 1] - cum[i])]; };
   return {
-    w, h, r, rise, summitY, summitX: P[3][0], glow: max(w, rise * 2.4) * .95, length: cum[N], start: cum[xs.findIndex(x => x >= .3 * w)],
+    w, h, r, rise, scene, summitY, summitX: P[3][0], glow: max(w, rise * 2.4) * .95, length: cum[N], start: cum[xs.findIndex(x => x >= .3 * w)],
     ridge: x => { const t = x / w; return curveY(x) + r * .035 * (.5 * sin(t * 37 + 1) + .3 * sin(t * 71 + 2) + .2 * sin(t * 133 + 3) + 1); },
     layer: (x, i) => {
       const t = x / w, k = i + 1, y = curveY(x);
+      if (scene === 'DESERT') return y + (h - y) * .14 * k + rise * (.05 + .035 * k) - rise * (.05 + .01 * k) * (.6 * sin(t * (4 + k) + k * 1.7) + .3 * sin(t * (9 + k) + k * 2.9));
       const n = .5 * sin(t * (5 + k) + k * 1.7) + .3 * sin(t * (13 + 2 * k) + k * 2.9) + .35 * abs(sin(t * (27 + 3 * k) + k * .7));
       return y + (h - y) * .14 * k + rise * (.05 + .035 * k) - rise * (.05 + .008 * k) * n;
     },
     point: s => { const [i, f] = at(s); return [xs[i] + (xs[i + 1] - xs[i]) * f, ys[i] + (ys[i + 1] - ys[i]) * f]; },
     normal: s => { const [i] = at(s), a = atan2(ys[i + 1] - ys[i], xs[i + 1] - xs[i]); return [sin(a), -cos(a)]; },
   };
+}
+
+/** Pines or cacti, cut from the same sheet as layer i. None on the one that carries the cairns. */
+function plant(sheet, g, i) {
+  if (g.scene === 'MOUNTAIN' || i === 1 || i > 4) return;
+  const pines = g.scene !== 'DESERT', forest = g.scene === 'FOREST', gap = g.w * (forest ? .06 + .016 * i : .17 + .05 * i);
+  const shape = (...q) => { q.forEach((v, n) => n ? sheet.lineTo(...v) : sheet.moveTo(...v)); sheet.closePath(); };
+  const post = (x, foot, top, half) => shape([x - half, foot], ...Array.from({ length: 9 }, (_, a) => [x - half * cos(Math.PI * a / 8), top + half - half * sin(Math.PI * a / 8)]), [x + half, foot]);
+  const bar = (from, to, y, half) => shape([from, y + half], [from, y - half], [to, y - half], [to, y + half]);
+  for (let x = -.2 * g.w, k = 0; x < g.w * 1.2; x += gap, k++) {
+    const chance = abs(sin(k * 12.9898 + i * 78.233) * 43758.547) % 1, px = x + gap * (chance - .5) * .8, y = g.layer(px, i);
+    let z = g.rise * (pines ? .085 + .02 * i : .06 + .0144 * i) * (.75 + .5 * chance);
+    if (!forest && chance <= .3) continue;
+    if (pines) for (let n = 0; n < 3; n++) { const foot = y + z * .08 - z * .27 * n, half = z * (.27 - .06 * n); shape([px - half, foot], [px, foot - z * .5], [px + half, foot]); }
+    else {
+      post(px, y + z * .1, y - z, z * .11); post(px - z * .34, y - z * .36, y - z * .72, z * .08); post(px + z * .34, y - z * .5, y - z * .9, z * .08);
+      bar(px - z * .4, px, y - z * .36, z * .075); bar(px, px + z * .4, y - z * .5, z * .075);
+    }
+  }
 }
 
 function draw(c, g, L, f) {
@@ -83,6 +115,11 @@ function draw(c, g, L, f) {
 
   c.fillStyle = css(L.slope); c.fill(trace(g.ridge, 140, true));
   c.strokeStyle = css(L.stops[2], .55); c.lineWidth = w / 360; c.stroke(trace(g.ridge, 140));
+  if (g.scene === 'SNOW') {
+    const cap = trace(g.ridge, 140);
+    for (let x = 1.06 * w; x >= -.06 * w; x -= w / 140) { const t = x / w; cap.lineTo(x, g.ridge(x) + r * (.3 + .12 * sin(t * 23 + 1) + .08 * sin(t * 61))); }
+    c.fillStyle = css(mix(mix(hex(0xF3F7FC), L.stops[2], .25), NIGHT_PAPER, L.night * .45)); c.fill(cap);
+  }
 
   // The flag, dark or cream, whichever stands out against the sky behind it.
   const fx = g.summitX + r * 1.3, fy = g.ridge(fx), top = fy - r * 1.4, d = min(.9999, hypot(fx - glow[0], fy - r * .84 - glow[1]) / g.glow);
@@ -98,7 +135,7 @@ function draw(c, g, L, f) {
   }
 
   // Boulder
-  const roll = s / r, cr = cos(roll), sr = sin(roll), body = mix(L.slope, L.stops[2], .2);
+  const roll = s / r, cr = cos(roll), sr = sin(roll), body = g.scene === 'SNOW' ? mix(hex(0x9DB2CF), L.slope, .25 + .35 * L.night) : mix(L.slope, L.stops[2], .2);
   const v = Array.from({ length: 13 }, (_, k) => { const a = k * TAU / 13 + roll, q = r * (1 + .07 * sin(k * 2.3) + .05 * cos(k * 5.1)); return [C[0] + cos(a) * q, C[1] + sin(a) * q]; });
   c.fillStyle = css(mix(L.stops[1], body, .35)); poly(...v);
   c.fillStyle = css(body); poly(...v.map(q => [q[0] + r * .06, q[1] + r * .07]));
@@ -136,9 +173,15 @@ function draw(c, g, L, f) {
     const Q = [S[0] + sin(lean + .25) * .34 * u, S[1] - cos(lean + .25) * .34 * u]; line(S, Q, .13 * u); dot(...Q, .21 * u);
   }
 
+  if (g.scene === 'SNOW') {
+    c.fillStyle = `rgba(255,255,255,${.75 - .3 * L.night})`;
+    DROPS.forEach(([x, y], i) => dot(x * w + sin(f.time * .6 + i) * w * .01, (y + f.time * (.02 + .015 * (i % 3))) % 1 * h, min(w, h) * (.0022 + .0013 * (i % 4))));
+  }
+
   // Stacked paper, back to front
-  PAPER.forEach((base, i) => {
+  PAPERS[g.scene].forEach((base, i) => {
     const y = x => g.layer(x, i), sheet = trace(y, 120, true), col = mix(mix(base, L.stops[2], .12), NIGHT_PAPER, L.night * .6);
+    plant(sheet, g, i);
     c.save(); c.translate(w * .004, w * .012); c.fillStyle = 'rgba(0,0,0,.35)'; c.fill(sheet); c.restore();
     c.fillStyle = css(col); c.fill(sheet);
     c.save(); c.clip(sheet); c.lineWidth = max(.7, w / 720); c.strokeStyle = i < 2 ? css(mix(col, WHITE, .5), .45) : css(mix(col, BLACK, .35), .5);
@@ -154,18 +197,40 @@ function draw(c, g, L, f) {
       }
     }
   });
+  if (f.mist > 0) {
+    // Mist, and then drizzle, on an afternoon with nothing done yet.
+    const fog = c.createLinearGradient(0, h * .2, 0, h * .9); fog.addColorStop(0, 'rgba(185,175,164,0)'); fog.addColorStop(1, `rgba(185,175,164,${.34 * f.mist})`);
+    c.fillStyle = fog; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) {
+      const x = w * ((f.time * .01 + i * .31) % 1.6 - .3), y = h * (.4 + i * .1), cloud = c.createRadialGradient(0, 0, 0, 0, 0, w * .45);
+      cloud.addColorStop(0, `rgba(225,216,204,${.16 * f.mist})`); cloud.addColorStop(1, 'rgba(225,216,204,0)');
+      c.save(); c.translate(x, y); c.scale(1, .3); c.fillStyle = cloud; dot(0, 0, w * .45); c.restore();
+    }
+    if (f.mist > .5 && g.scene !== 'SNOW') {
+      c.strokeStyle = `rgba(216,207,196,${.22 * (f.mist - .5) * 2})`;
+      for (const [x, y] of DROPS) { const top = (y + f.time * .6) % 1 * h; line([x * w, top], [x * w - w * .008, top + h * .025], w / 540); }
+    }
+  }
   const edge = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, hypot(w, h) * .62);
   edge.addColorStop(.6, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(0,0,0,.6)');
   c.fillStyle = edge; c.fillRect(0, 0, w, h);
 }
 
-/** Keeps a canvas at its target: set({ progress, hour, cairns, focusing }). It only draws while something moves. */
+/** One still picture. */
+export function still(canvas, { progress = 0, hour = null, cairns = 0, mist = 0, moon = true, scene = 'MOUNTAIN' } = {}) {
+  const w = canvas.clientWidth, h = canvas.clientHeight, k = min(2, devicePixelRatio || 1), c = canvas.getContext('2d');
+  if (!w || !h) return;
+  canvas.width = w * k; canvas.height = h * k; c.scale(k, k);
+  draw(c, geometry(w, h, scene), lightAt(hour, scene), { progress, cairns, mist, moon, phase: 0, dust: 0, time: 0, pushing: false });
+}
+
+/** Keeps a canvas at its target: set({ progress, hour, cairns, focusing, mist, scene }). It only draws while something moves. */
 export function climb(canvas, first, onLight) {
   const c = canvas.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)');
-  let to = { progress: 0, hour: null, cairns: 0, focusing: false, moon: true, ...first }, L = lightAt(to.hour), from = L, goal = L, fade = 1;
-  let progress = first.from ?? to.progress, phase = 0, dust = 0, last = 0, frame = 0, g, seen = true;
+  let to = { progress: 0, hour: null, cairns: 0, focusing: false, moon: true, mist: 0, scene: 'MOUNTAIN', ...first }, L = lightAt(to.hour, to.scene), from = L, goal = L, fade = 1;
+  let progress = first.from ?? to.progress, phase = 0, dust = 0, time = 0, last = 0, frame = 0, g, seen = true;
   const wake = () => { if (!frame && seen) { last = 0; frame = requestAnimationFrame(tick); } };
-  const paint = pushing => { if (g) draw(c, g, L, { progress, phase, dust, pushing, cairns: to.cairns, moon: to.moon }); };
+  const paint = pushing => { if (g) draw(c, g, L, { progress, phase, dust, pushing, cairns: to.cairns, moon: to.moon, mist: to.mist, time }); };
   function tick(now) {
     frame = 0;
     const dt = last ? min(.05, (now - last) / 1000) : 0; last = now;
@@ -176,21 +241,24 @@ export function climb(canvas, first, onLight) {
     L = fade < 1 ? between(from, goal, fade * fade * (3 - 2 * fade)) : goal; onLight?.(L);
     const pushing = moving && diff > 0 || to.focusing && !still.matches;
     if (pushing) phase += dt * (moving ? 7 : 2.6);
-    dust = max(0, dust - dt * .6);
+    dust = max(0, dust - dt * .6); time += dt;
     paint(pushing);
     if (moving || dust || fade < 1 || pushing) frame = requestAnimationFrame(tick);
   }
   new ResizeObserver(() => {
     const w = canvas.clientWidth, h = canvas.clientHeight, k = min(2, devicePixelRatio || 1);
     if (!w || !h) return;
-    canvas.width = w * k; canvas.height = h * k; c.setTransform(k, 0, 0, k, 0, 0); g = geometry(w, h); paint(false); wake();
+    canvas.width = w * k; canvas.height = h * k; c.setTransform(k, 0, 0, k, 0, 0); g = geometry(w, h, to.scene); paint(false); wake();
   }).observe(canvas);
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; wake(); }).observe(canvas);
   return {
     set(next, quick) {
       if (next.progress - to.progress >= .18 && !still.matches) dust = 1;
-      if ('hour' in next && next.hour !== to.hour) { from = L; goal = lightAt(next.hour); fade = quick ? 1 : 0; }
-      to = { ...to, ...next }; wake();
+      const { hour, scene } = to;
+      to = { ...to, ...next };
+      if (to.scene !== scene) { from = L = goal = lightAt(to.hour, to.scene); if (g) g = geometry(g.w, g.h, to.scene); }
+      else if (to.hour !== hour) { from = L; goal = lightAt(to.hour, to.scene); fade = quick ? 1 : 0; }
+      wake();
     },
   };
 }

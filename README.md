@@ -22,6 +22,7 @@ paper layers with contour lines in the foreground.
 | **Windows** 10 or 11, 64-bit | [Uphill-Windows.exe](https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Windows.exe) | If SmartScreen warns, click **More info**, then **Run anyway**. |
 | **Mac**, Apple silicon (M1 or later) | [Uphill-Mac-Apple-Silicon.dmg](https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Mac-Apple-Silicon.dmg) | Drag Uphill to Applications. If macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**. |
 | **Mac**, Intel | [Uphill-Mac-Intel.dmg](https://github.com/Ahmed-Farook/uphill/releases/latest/download/Uphill-Mac-Intel.dmg) | Same as above. |
+| **iPhone, iPad** or any browser | [getuphill.vercel.app/app](https://getuphill.vercel.app/app/) | On an iPhone or iPad, press **Share**, then **Add to Home Screen**. This version doesn't sync yet, and has no reminders, widgets or live wallpaper. |
 
 The warnings appear because the apps aren't signed with a paid developer certificate. Older versions and
 notes are on the [releases page](https://github.com/Ahmed-Farook/uphill/releases).

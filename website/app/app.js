@@ -1,0 +1,336 @@
+import { climb, still } from '/assets/scene.js';
+import { openStore, listOn, leftovers, repeatOf, repeatText, sceneOf, streak, bestStreak, focusByDay, duration, plus, weekday, WEIGHTS, EVERY_DAY } from '/app/store.js';
+
+const $ = id => document.getElementById(id), root = document.documentElement;
+let storage;
+try { storage = localStorage; storage.getItem('uphill'); } catch { storage = { getItem: () => null, setItem() { throw Error('blocked'); } }; }
+const store = openStore(storage);
+
+// ---------------------------------------------------------------- a tiny way to describe the page
+
+/** An element. `k` names it, so that it stays the same one, with its focus and its text, when the page changes. */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on') || k === 'value') el[k] = v; else if (k === 'k') el.dataset.k = v; else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat(9).filter(c => c != null && c !== false));
+  return el;
+}
+const EVENTS = ['onclick', 'onchange', 'oninput', 'onsubmit', 'onkeydown', 'onblur', 'onpointerdown'];
+function icon(d) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); path.setAttribute('d', d); svg.append(path);
+  return svg;
+}
+/** Makes el's children like `kids`, changing as little as possible. */
+function patch(el, kids) {
+  const named = new Map([...el.children].filter(c => c.dataset?.k).map(c => [c.dataset.k, c]));
+  let at = el.firstChild;
+  for (const kid of kids) {
+    const key = kid.dataset?.k, old = key ? named.get(key) : at && !at.dataset?.k ? at : null;
+    if (!old || old.nodeName !== kid.nodeName) { el.insertBefore(kid, at); continue; }
+    if (old === at) at = at.nextSibling; else el.insertBefore(old, at);
+    if (old.nodeType === 3) { if (old.data !== kid.data) old.data = kid.data; continue; }
+    for (const { name } of [...old.attributes]) if (!kid.hasAttribute(name) && !(old.nodeName === 'CANVAS')) old.removeAttribute(name);
+    for (const { name, value } of kid.attributes) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
+    for (const e of EVENTS) old[e] = kid[e];
+    if (old.nodeName === 'INPUT' && old !== document.activeElement && old.value !== kid.value) old.value = kid.value;
+    patch(old, [...kid.childNodes]);
+  }
+  while (at) { const next = at.nextSibling; at.remove(); at = next; }
+}
+
+const choice = (label, options, now, pick) => h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label },
+  options.map(([value, text]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(value === now), onclick: () => pick(value) }, text)));
+const pill = (text, onclick, main) => h('button', { type: 'button', class: main ? 'pill main' : 'pill', onclick }, text);
+const longDay = key => new Date(Date.parse(key)).toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+// ---------------------------------------------------------------- where we are
+
+const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches, touch = matchMedia('(pointer: coarse)');
+const pages = { home, focus, climbs, settings };
+let page = 'home', tomorrow = false, opened = null, weight = 2, picked = null, custom = {}, month = store.today().slice(0, 7), day = store.today(), prompt = null, hintClosed = false;
+try { hintClosed = !!storage.getItem('uphill.hint'); } catch { /* blocked */ }
+
+function go() {
+  page = location.hash.slice(1) in pages ? location.hash.slice(1) : 'home';
+  opened = null; custom = {}; day = store.today(); month = day.slice(0, 7);
+  render(); scrollTo(0, 0);
+}
+let toastTimer;
+function toast(text) {
+  document.querySelector('.toast')?.remove(); clearTimeout(toastTimer);
+  document.body.append(h('div', { class: 'toast', role: 'status' }, text));
+  toastTimer = setTimeout(() => document.querySelector('.toast')?.remove(), 4000);
+}
+
+// ---------------------------------------------------------------- Home
+
+function home(s) {
+  const today = store.today(), on = tomorrow ? plus(today, 1) : today, tasks = listOn(s, on), cap = s.settings.dailyCap, old = leftovers(s, today), todays = listOn(s, today);
+  return [
+    h('header', { class: 'head', k: 'head' }, h('h1', null, 'Today'), h('p', null, longDay(today) + (streak(s, today) ? ` · ${streak(s, today)}-day streak` : ''))),
+    h('div', { class: 'steps', k: 'steps', 'aria-hidden': 'true' }, todays.sort((a, b) => b.done - a.done).map(t => h('i', { class: t.done ? 'on' : null }))),
+    ios && !installed && !hintClosed && h('section', { class: 'card', k: 'hint' }, h('h2', null, 'Keep Uphill on your Home Screen'),
+      h('p', { class: 'note' }, 'Press Share, then Add to Home Screen. Do this before you add your tasks: the Home Screen version starts its own list, and Safari may clear this one if you don\u2019t open it for a week.'),
+      pill('Got it', () => { hintClosed = true; try { storage.setItem('uphill.hint', '1'); } catch { /* blocked */ } render(); })),
+    store.failed && h('section', { class: 'card', k: 'failed', role: 'alert' }, h('h2', null, 'Your browser isn\u2019t keeping your tasks'), h('p', { class: 'note' }, 'They will be gone when you close this page. A private window or blocked site data is the usual reason.')),
+    old.length > 0 && h('section', { class: 'card', k: 'old' }, h('h2', null, `${old.length} unfinished from before`), h('p', { class: 'note' }, 'Bring them into today, or let them go.'),
+      h('div', { class: 'pills' }, pill('Carry over', store.carryOver, true), pill('Let go', store.letGo))),
+    h('div', { class: 'days', k: 'days' }, [[false, 'Today'], [true, 'Tomorrow']].map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(tomorrow === v), onclick: () => { tomorrow = v; opened = null; render(); } }, text)), h('span', null, `${tasks.length} of ${cap}`)),
+    !tasks.length && h('p', { class: 'empty', k: 'empty' }, tomorrow ? `What should tomorrow start with? Add up to ${cap}.` : `What would make today a good day? Add up to ${cap}.`),
+    h('ul', { id: 'tasks', k: 'tasks' }, tasks.map(t => row(s, t, on, tasks))),
+    tasks.length < cap && h('form', { id: 'add', k: 'add', onsubmit: submit },
+      h('input', { id: 'title', k: 'title', 'aria-label': 'Add a task', placeholder: 'Add a task', maxlength: 200, autocomplete: 'off', enterkeyhint: 'done' }),
+      h('button', { type: 'button', class: 'pill', k: 'weight', 'aria-label': 'Weight: ' + WEIGHTS[weight - 1], onclick: () => { weight = weight % 3 + 1; render(); } }, WEIGHTS[weight - 1]),
+      h('button', { class: 'icon', k: 'plus', 'aria-label': 'Add the task' }, icon('M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z'))),
+    h('p', { class: 'under', k: 'under' }, tasks.length >= cap ? (tomorrow ? 'Tomorrow\u2019s hill is full.' : 'Today\u2019s hill is full. Finish these first.')
+      : tasks.length < 2 ? 'The weight says how far a task moves the boulder.' : touch.matches ? 'Hold a task and drag to reorder it.' : 'Drag a task to reorder it.'),
+  ];
+}
+function submit(e) {
+  e.preventDefault();
+  const field = $('title'), on = tomorrow ? plus(store.today(), 1) : store.today();
+  if (store.add(field.value, weight, on)) { field.value = ''; keep(); }
+  $('title')?.focus();
+}
+
+function row(s, t, on, tasks) {
+  const r = repeatOf(s, t), days = r?.days ?? 0, open = opened === t.id, now = s.focus?.taskId === t.id, today = on === store.today();
+  const facts = [now && 'Focusing now', WEIGHTS[t.weight - 1], repeatText(days)].filter(Boolean).join(' · ');
+  const other = plus(on, today ? 1 : -1);
+  return h('li', { class: 'task' + (t.done ? ' done' : ''), k: t.id },
+    h('div', { class: 'row', onpointerdown: t.done || open ? null : e => grab(e, t.id) },
+      h('button', { type: 'button', class: 'check', k: 'check', role: today ? 'checkbox' : null, 'aria-checked': today ? String(t.done) : null, 'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown',
+        onclick: () => today ? store.toggle(t.id) : toast('You can tick this one off tomorrow.'),
+        onkeydown: e => {
+          if (!e.altKey || !['ArrowUp', 'ArrowDown'].includes(e.key) || t.done) return;
+          e.preventDefault();
+          const ids = tasks.filter(o => !o.done).map(o => o.id), i = ids.indexOf(t.id), j = i + (e.key === 'ArrowUp' ? -1 : 1);
+          if (ids[j]) { [ids[i], ids[j]] = [ids[j], ids[i]]; store.arrange(ids); }
+        } }, h('i'), h('span', null, h('b', null, t.title), h('small', { class: now ? 'now' : null }, facts))),
+      today && !t.done && h('button', { type: 'button', class: 'icon', k: 'play', 'aria-label': `Focus on ${t.title}`, onclick: () => { picked = t.id; location.hash = 'focus'; } }, icon('M7 4.5v15l13-7.5z')),
+      h('button', { type: 'button', class: 'icon soft', k: 'more', 'aria-label': `Options for ${t.title}`, 'aria-expanded': String(open), onclick: () => { opened = open ? null : t.id; render(); } }, icon('M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z'))),
+    open && h('div', { class: 'box', k: 'box' },
+      h('input', { class: 'field', k: 'name', 'aria-label': 'Task name', value: t.title, maxlength: 200, enterkeyhint: 'done', onchange: e => { store.rename(t.id, e.target.value); if (!e.target.value.trim()) e.target.value = t.title; }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); } }),
+      !t.done && choice('Weight', WEIGHTS.map((w, i) => [i + 1, w]), t.weight, w => store.weigh(t.id, w)),
+      h('h3', null, 'Repeat', days === EVERY_DAY ? h('span', { class: 'note' }, 'Every day') : pill('Every day', () => store.repeat(t.id, EVERY_DAY))),
+      h('div', { class: 'week', role: 'group', 'aria-label': 'Repeat on' }, ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((name, i) =>
+        h('button', { type: 'button', 'aria-pressed': String(!!(days & 1 << i)), 'aria-label': name, onclick: () => days ^ 1 << i ? store.repeat(t.id, days ^ 1 << i) : store.stopRepeat(t.id) }, name[0]))),
+      h('div', { class: 'pills' }, days ? [
+        !t.done && pill(today ? 'Skip today' : 'Skip tomorrow', () => store.remove(t.id)), pill('Stop repeating', () => store.stopRepeat(t.id)),
+      ] : [
+        !t.done && pill(today ? 'Move to tomorrow' : 'Move to today', () => {
+          if (listOn(store.state, other).length >= s.settings.dailyCap) return toast(today ? 'Tomorrow\u2019s hill is full.' : 'Today\u2019s hill is full.');
+          opened = null; store.move(t.id, other);
+        }), pill('Delete', () => store.remove(t.id)),
+      ])));
+}
+
+// ---------------------------------------------------------------- dragging
+
+let held = null, dropped = 0;
+/** With a mouse a task moves straight away; with a finger only after a moment, as otherwise the page scrolls. */
+function grab(e, id) {
+  if (e.button || held || e.target.closest('.icon')) return;
+  const start = { x: e.clientX, y: e.clientY }, mouse = e.pointerType === 'mouse', pointer = e.pointerId, li = e.currentTarget.closest('li');
+  let timer = mouse ? 0 : setTimeout(lift, 380);
+  const move = ev => {
+    if (ev.pointerId !== pointer) return;
+    const far = Math.hypot(ev.clientX - start.x, ev.clientY - start.y);
+    if (!held) { if (mouse && far > 5) lift(); else if (!mouse && far > 9) return stop(); else return; }
+    held.y = ev.clientY; follow();
+  };
+  const stop = () => { clearTimeout(timer); for (const [n, f] of [['pointermove', move], ['pointerup', drop], ['pointercancel', cancel]]) removeEventListener(n, f); };
+  const cancel = ev => { if (ev.pointerId === pointer) { stop(); finish(false); } }, drop = ev => { if (ev.pointerId === pointer) { stop(); finish(true); } };
+  function lift() {
+    const rows = [...$('tasks').children].filter(r => !r.classList.contains('done'));
+    if (rows.length < 2 || !li.isConnected) return stop();
+    opened = null; render();
+    held = { id, li, y: start.y, from: start.y, scroll: scrollY, rows: rows.map(r => ({ li: r, id: +r.dataset.k, top: r.offsetTop, height: r.offsetHeight })), order: null };
+    li.classList.add('held'); $('tasks').classList.add('sorting');
+    if (!mouse) navigator.vibrate?.(12);
+    follow(); edge();
+  }
+  addEventListener('pointermove', move); addEventListener('pointerup', drop); addEventListener('pointercancel', cancel);
+}
+function follow() {
+  const { rows, li } = held, me = rows.find(r => r.li === li), shift = held.y - held.from + scrollY - held.scroll, top = me.top + shift;
+  li.style.transform = `translateY(${shift}px)`;
+  // It takes another's place once it covers half of it.
+  const others = rows.filter(r => r !== me), at = others.filter(r => r.top < me.top ? top >= r.top + r.height / 2 : top + me.height > r.top + r.height / 2).length;
+  others.forEach((r, i) => { const down = r.top < me.top && i >= at, up = r.top > me.top && i < at; r.li.style.transform = down ? `translateY(${me.height}px)` : up ? `translateY(${-me.height}px)` : ''; });
+  held.order = others.map(r => r.id); held.order.splice(at, 0, me.id);
+}
+/** Near the top or bottom the page scrolls on by itself. */
+function edge() {
+  if (!held) return;
+  const by = held.y < 90 ? (held.y - 90) / 6 : held.y > innerHeight - 130 ? (held.y - innerHeight + 130) / 6 : 0, was = scrollY;
+  if (by) { scrollBy(0, by); if (scrollY !== was) follow(); }
+  requestAnimationFrame(edge);
+}
+function finish(keepOrder) {
+  if (!held) return;
+  const { rows, order } = held;
+  held = null; dropped = performance.now();
+  $('tasks')?.classList.remove('sorting');
+  rows.forEach(r => { r.li.style.transform = ''; r.li.classList.remove('held'); });
+  if (keepOrder) store.arrange(order);
+  render();
+}
+// Letting go is not a click, and a finger that holds a task must not scroll the page or open a menu.
+addEventListener('click', e => { if (performance.now() - dropped < 300 && e.target.closest('#tasks')) { e.preventDefault(); e.stopPropagation(); } }, true);
+addEventListener('touchmove', e => { if (held) e.preventDefault(); }, { passive: false });
+addEventListener('contextmenu', e => { if (e.target.closest('.row') && touch.matches) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (held) finish(false); else if (opened) { opened = null; render(); } } });
+
+// ---------------------------------------------------------------- Focus
+
+const clockText = ms => { const n = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(n / 60); return `${m}:${String(n % 60).padStart(2, '0')}`; };
+function focus(s) {
+  const f = s.focus, open = listOn(s, store.today()).filter(t => !t.done), minutes = s.settings.focusMinutes;
+  const task = f ? s.tasks.find(t => t.id === f.taskId) : open.find(t => t.id === picked) ?? open[0];
+  const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  ring.setAttribute('viewBox', '0 0 200 200'); ring.setAttribute('aria-hidden', 'true');
+  const share = f ? (Date.now() - f.startedAt) / (f.endsAt - f.startedAt) : 0;
+  ring.innerHTML = `<circle cx="100" cy="100" r="94"/><circle class="left" cx="100" cy="100" r="94" pathLength="1" style="stroke-dashoffset:${Math.min(1, share).toFixed(4)}"/>`;
+  return [
+    h('header', { class: 'head', k: 'head' }, h('h1', null, 'Focus'), h('p', null, f ? 'The climber keeps pushing until the timer ends' : 'One task at a time')),
+    h('div', { class: 'ring', k: 'ring' }, ring, h('p', null, h('b', { role: 'timer' }, clockText(f ? f.endsAt - Date.now() : minutes * 6e4)), h('span', null, task?.title ?? 'Nothing to focus on'))),
+    f ? h('button', { type: 'button', class: 'go', k: 'go', onclick: store.stopFocus }, 'End session')
+      : h('button', { type: 'button', class: 'go', k: 'go', disabled: !task, onclick: () => store.focus(task.id, minutes) }, `Start ${minutes}-minute focus`),
+    !f && h('section', { class: 'part', k: 'length' }, h('h2', null, 'Length'), number('focusMinutes', [15, 25, 45, 60], minutes, 'min', 1, 180)),
+    !f && h('section', { class: 'part', k: 'pick' }, h('h2', null, 'Task'), open.length ? h('div', { class: 'pick', role: 'radiogroup', 'aria-label': 'Task' }, open.map(t =>
+      h('button', { type: 'button', role: 'radio', k: t.id, 'aria-checked': String(t === task), onclick: () => { picked = t.id; render(); } }, h('span', null, t.title), h('small', null, WEIGHTS[t.weight - 1]))))
+      : h('p', { class: 'note' }, 'Everything is done, or nothing is planned yet. Add a task on Home first.')),
+    h('p', { class: 'under', k: 'under' }, f ? 'The task is ticked when the time is up, also if you close this page and come back later.' : ''),
+  ];
+}
+
+/** A few numbers to choose from, or any other. */
+function number(key, options, now, unit, low, high, advice) {
+  const other = custom[key] || !options.includes(now), done = e => {
+    const n = Math.round(+e.target.value);
+    if (n >= low && n <= high) store.set({ [key]: n }); else { e.target.value = now; toast(`Choose a number from ${low} to ${high}.`); }
+  };
+  return h('div', null,
+    choice(unit, [...options.map(n => [n, unit === 'min' ? `${n} min` : String(n)]), ['other', 'Other']], other ? 'other' : now, n => {
+      custom[key] = n === 'other';
+      if (n !== 'other') store.set({ [key]: n });
+      render(); if (n === 'other') $(key)?.select();
+    }),
+    other && h('label', { class: 'custom', k: 'custom' }, h('input', { id: key, k: key, type: 'number', inputmode: 'numeric', min: low, max: high, value: now, onchange: done, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); } }), unit === 'min' ? 'minutes' : unit),
+    advice && h('p', { class: 'note', k: 'advice' }, advice));
+}
+
+// ---------------------------------------------------------------- Climbs
+
+function climbs(s) {
+  const today = store.today(), minutes = focusByDay(s), inMonth = s.summits.filter(d => d.startsWith(month)).length, focused = Object.entries(minutes).reduce((n, [d, m]) => n + (d.startsWith(month) ? m : 0), 0);
+  const first = [today, ...s.summits, ...Object.keys(minutes), ...s.tasks.map(t => t.date)].sort()[0].slice(0, 7), [y, m] = month.split('-').map(Number);
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate(), turn = by => () => { month = new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7); render(); };
+  const tasks = listOn(s, day), sum = (n, text) => h('div', null, h('b', null, String(n)), text);
+  return [
+    h('header', { class: 'head', k: 'head' }, h('h1', null, 'Climbs'), h('p', null, s.summits.length ? 'Every day you reached the top' : 'Finish every task of a day and it shows up here')),
+    h('div', { class: 'sums', k: 'sums' }, sum(streak(s, today), 'day streak'), sum(bestStreak(s), 'best streak'), sum(s.summits.length, s.summits.length === 1 ? 'day finished' : 'days finished')),
+    h('div', { class: 'month', k: 'month' }, h('div', null, h('h2', null, new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })), h('p', { class: 'note' }, count(inMonth, 'day') + ' finished' + (focused ? ` · ${duration(focused)} of focus` : ''))),
+      h('button', { type: 'button', class: 'icon', 'aria-label': 'Earlier month', disabled: month <= first, onclick: turn(-1) }, icon('M15.5 4 17 5.5 10.5 12l6.5 6.5-1.5 1.5-8-8z')),
+      h('button', { type: 'button', class: 'icon', 'aria-label': 'Later month', disabled: month >= today.slice(0, 7), onclick: turn(1) }, icon('M8.500 4 7 5.500 13.500 12 7 18.500 8.500 20l8-8z'))),
+    h('div', { class: 'cal', k: 'cal' }, [...'MTWTFSS'].map(d => h('span', { 'aria-hidden': 'true' }, d)), Array.from({ length }, (_, i) => {
+      const key = `${month}-${String(i + 1).padStart(2, '0')}`, full = s.summits.includes(key), some = !full && listOn(s, key).some(t => t.done);
+      return h('button', { type: 'button', k: key, style: i ? null : `grid-column:${weekday(key) + 1}`, class: [full && 'full', some && 'some', key === today && 'today'].filter(Boolean).join(' '), 'aria-pressed': String(key === day), disabled: key > today,
+        'aria-label': `${longDay(key)}, ${full ? 'finished' : some ? 'partly done' : 'not finished'}`, onclick: () => { day = key; render(); } }, String(i + 1));
+    })),
+    h('section', { class: 'card', k: 'day' }, h('h2', null, day === today ? 'Today' : longDay(day)),
+      h('p', { class: 'note' }, [s.summits.includes(day) ? 'Reached the top' : tasks.length ? `${tasks.filter(t => t.done).length} of ${tasks.length} done` : 'No finished climb', minutes[day] && `${duration(minutes[day])} of focus`].filter(Boolean).join(' · ')),
+      tasks.length > 0 && h('ul', { class: 'log' }, tasks.map(t => h('li', { class: t.done ? 'yes' : null }, t.title)))),
+  ];
+}
+
+// ---------------------------------------------------------------- Settings
+
+function settings(s) {
+  const g = s.settings, part = (k, title, note, ...kids) => h('section', { class: 'part', k }, h('h2', null, title), kids, note && h('p', { class: 'note', k: 'note' }, note));
+  return [
+    h('header', { class: 'head', k: 'head' }, h('h1', null, 'Settings')),
+    part('theme', 'Appearance', null, choice('Appearance', [['SYSTEM', 'System'], ['LIGHT', 'Light'], ['DARK', 'Dark']], g.theme, theme => store.set({ theme }))),
+    part('scene', 'Scene', null, h('div', { class: 'scenes', role: 'radiogroup', 'aria-label': 'Scene' }, [['MOUNTAIN', 'Mountain'], ['SNOW', 'Snow'], ['DESERT', 'Desert'], ['FOREST', 'Forest']].map(([v, text]) =>
+      h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === g.scene), onclick: () => store.set({ scene: v }) }, h('div', null, h('canvas', { 'data-scene': v, 'aria-hidden': 'true' })), text)))),
+    part('light', 'Scene light', 'Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.', choice('Scene light', [['LAMP', 'Warm lamp'], ['CLOCK', 'Follow the clock']], g.light, light => store.set({ light }))),
+    part('cap', 'Tasks per day', null, number('dailyCap', [3, 5, 7, 10], g.dailyCap, 'tasks', 1, 99,
+      g.dailyCap > 10 ? 'That\u2019s a lot for one day. A long list can leave you feeling overloaded, so 10 or fewer usually works better.' : 'A short list keeps the hill meaningful.')),
+    part('copy', 'Your tasks', 'Your tasks are kept in this browser only. They don\u2019t sync with the Uphill app yet, and clearing your browser\u2019s data deletes them, so save a copy now and then.',
+      h('div', { class: 'pills' }, pill('Save a copy', saveCopy), pill('Restore a copy', () => $('file').click()), h('input', { id: 'file', k: 'file', type: 'file', accept: '.json,application/json', hidden: true, onchange: restore }))),
+    !installed && (ios || prompt) && part('install', 'Install', ios ? 'Press Share in Safari, then Add to Home Screen. Uphill then opens like an app, also without internet. It starts its own list there: save a copy first and restore it there to bring your tasks along.' : null,
+      prompt && h('div', { class: 'pills' }, pill('Install Uphill', async () => { const p = prompt; prompt = null; await p.prompt(); render(); }, true))),
+    part('apps', 'Uphill apps', ios ? 'There is no iPhone app. The apps for Android, Windows and Mac add reminders, a live wallpaper, widgets and syncing between them.' : 'The apps for Android, Windows and Mac add reminders, a live wallpaper, widgets and syncing between them.',
+      h('div', { class: 'pills' }, h('a', { class: 'pill', href: '/#download' }, 'See the apps'), h('a', { class: 'pill', href: '/privacy/' }, 'Privacy'))),
+  ];
+}
+function saveCopy() {
+  const link = h('a', { href: URL.createObjectURL(new Blob([store.save()], { type: 'application/json' })), download: `uphill-${store.today()}.json` });
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+async function restore(e) {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  const n = store.state.tasks.length;
+  if (n && !confirm(`This replaces the ${count(n, 'task')} here with the ones in the copy. Go on?`)) return;
+  toast(store.restore(await file.text()) ? 'Your tasks are back.' : 'That file isn\u2019t a copy from Uphill, so nothing changed.');
+}
+
+// ---------------------------------------------------------------- drawing
+
+const start = sceneOf(store.state), scene = climb($('climb'), start), calm = matchMedia('(prefers-reduced-motion: reduce)');
+function show(s) {
+  const f = sceneOf(s), percent = Math.round(f.progress * 100), wide = innerWidth >= 860;
+  scene.set(f);
+  const words = !f.total ? 'Resting in the valley' : f.done === f.total ? 'Summit reached' : `${f.done} of ${f.total} done`;
+  patch($('score'), wide && f.total ? [h('b', null, percent + '%'), document.createTextNode(words)] : [document.createTextNode(f.total && f.done < f.total ? `${percent}% up · ${words}` : words)]);
+  document.title = s.focus ? `${clockText(s.focus.endsAt - Date.now())} Uphill` : 'Uphill';
+}
+function render() {
+  if (held) return;
+  const s = store.state, list = $('tasks'), was = new Map([...list?.children ?? []].map(r => [r.dataset.k, r.getBoundingClientRect().top + scrollY]));
+  document.body.dataset.view = page;
+  if (s.settings.theme === 'SYSTEM') delete root.dataset.theme; else root.dataset.theme = s.settings.theme.toLowerCase();
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
+  document.querySelectorAll('.tabs a').forEach(a => a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  patch($('main'), pages[page](s).filter(Boolean));
+  show(s);
+  // A ticked task slides down to the finished ones instead of jumping there.
+  if (!calm.matches && performance.now() - dropped > 50) for (const r of $('tasks')?.children ?? []) {
+    const by = was.has(r.dataset.k) ? was.get(r.dataset.k) - r.getBoundingClientRect().top - scrollY : 0;
+    if (Math.abs(by) > 1) r.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  }
+  const f = sceneOf(s);
+  document.querySelectorAll('canvas[data-scene]').forEach(c => still(c, { ...f, scene: c.dataset.scene }));
+}
+
+/** Asks the browser not to throw the tasks away when it runs out of room. */
+let asked = false;
+function keep() { if (!asked) { asked = true; navigator.storage?.persist?.().catch(() => {}); } }
+
+store.onChange(render);
+addEventListener('hashchange', go);
+addEventListener('resize', () => show(store.state));
+addEventListener('storage', () => store.refresh());
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; if (page === 'settings') render(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { store.refresh(); tick(); } });
+let last = store.today(), beats = 0;
+function tick() {
+  const f = store.state.focus;
+  store.settle();
+  if (f && !store.state.focus) { const t = store.state.tasks.find(t => t.id === f.taskId); if (t?.done) toast(`${t.title} is done.`); }
+  if (last !== store.today()) { last = store.today(); tomorrow = false; opened = null; render(); }
+  else if (store.state.focus && page === 'focus') render();
+  else if (store.state.focus || ++beats % 20 === 0) show(store.state);
+}
+setInterval(tick, 1000);
+go();
+if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('/app/sw.js');

@@ -2,13 +2,18 @@ import { climb, css, mix, lightAt } from './scene.js';
 const $ = id => document.getElementById(id), root = document.documentElement.style;
 
 // Which computer or phone is this? Only used here, to put the right download first.
-const ua = navigator.userAgent, os = /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) && navigator.maxTouchPoints < 2 ? 'mac' : null;
+const ua = navigator.userAgent, os = /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'windows' : /Macintosh/.test(ua) && navigator.maxTouchPoints < 2 ? 'mac' : /iPhone|iPad|iPod|Macintosh/.test(ua) ? 'ios' : null;
 const row = os && document.querySelector(`[data-os=${os}]`);
 if (row) {
   row.classList.add('yours');
-  $('get').textContent = { android: 'Download for Android', windows: 'Download for Windows', mac: 'Download for Mac' }[os];
+  if (os !== 'ios') $('get').textContent = { android: 'Download for Android', windows: 'Download for Windows', mac: 'Download for Mac' }[os];
   // A browser can't tell an Intel Mac from an Apple silicon one, so Macs choose from the list.
-  if (os !== 'mac') $('get').href = row.querySelector('a').href;
+  if (os === 'android' || os === 'windows') $('get').href = row.querySelector('a').href;
+}
+if (!os || os === 'ios') {
+  // There is no app for these, so the one in the browser comes first.
+  $('get').textContent = 'Open Uphill'; $('get').href = '/app/';
+  $('other').textContent = 'See the apps'; $('other').href = '#download';
 }
 
 const scene = climb($('climb'), { from: 0, progress: 0 }, L => { root.setProperty('--ground', css(L.slope)); root.setProperty('--glow', css(mix(L.stops[1], lightAt(null).stops[1], L.night))); });
