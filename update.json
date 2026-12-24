@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.12.1",
-  "body": "The Mac widget keeps up with your tasks again.",
+  "tag_name": "v1.13.0",
+  "body": "Type \"Gym tomorrow 6pm\" and Uphill sets the day and reminder for you.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:d5dcc6d9b67eb42d58f00634cd0e9b2ff4343a242a879856d6d528a93a38c5d1"
+      "digest": "sha256:93a427b276b5e5df8e6ed4d4abaa30f6bfe7728811f9d4cc04c9d5995edf1925"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:590a272dc61aaae9d4f0ed3735a106c66c9557c8570bf1b0858b00088d84af5e"
+      "digest": "sha256:80c762525e05f0cfb995f09e107cb962543e886e5ad8cc99f560d0edc7d8f17f"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:6b3c61028e8d6ce97fef203236ada337562ed4f92c975d92b42d0994ee1b2442"
+      "digest": "sha256:612c294cf4def95ba8bb91bef983979dc342771749aa690ab7374347ec25dc3b"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:6af0331ad58b4ac86f02f4cb383213648350f5706431c90df989f69a495ec44b"
+      "digest": "sha256:ddbafd31f4f5f1164d43817b55afbddb0b6db587aa7f9b48c3d2aa0b4a5ed01c"
     }
   ]
 }
