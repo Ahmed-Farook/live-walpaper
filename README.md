@@ -1,15 +1,17 @@
 # Uphill
 
-A to-do list you climb, for Android, Windows and Mac. Each finished task pushes a boulder up the hill.
+A to-do list you climb, for Android, Windows, Mac and any browser. Each finished task pushes a boulder up the hill.
 Finish everything and the climber sits on the summit and watches the sky. At midnight the boulder is
 back in the valley, and each completed day leaves a small cairn on the far ridge. On Android it is also
 a live wallpaper and a home-screen widget.
 
-![The app in light and dark mode: Home, Focus and Settings](docs/app.png)
+![The app in light and dark mode: Home, Climbs, Settings, a task's options and a focus session](docs/app.png)
 
-![The live wallpaper: with the warm lamp and the widget, and following the clock at night, with every task done](docs/wallpaper.png)
+![The live wallpaper in its four scenes: Mountain, Snow and Desert with the warm lamp, and Forest following the clock at night, with every task done](docs/wallpaper.png)
 
 ![The desktop app on Mac in dark mode and on Windows in light mode](docs/desktop.png)
+
+![Uphill in a browser: the Climbs tab on a computer and today's tasks on a phone](docs/web.png)
 
 The look is a backlit paper-cut lightbox: a warm glow behind the climber, a dark slope, and stacked
 paper layers with contour lines in the foreground.

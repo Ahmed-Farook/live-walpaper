@@ -91,7 +91,9 @@ input[type=range]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bord
 .shots img { width: 100%; height: auto; }
 .phone { border-radius: clamp(16px, 2vw, 28px); outline: 1px solid var(--rule); }
 .mac { border-radius: 14px; }
-dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+.shots + .shots { margin-top: calc(clamp(12px, 2vw, 28px) - clamp(32px, 4vw, 56px)); }
+.flip { grid-template-columns: 1fr 1fr 2.86fr; }
+dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; }
 dt { font-weight: 700; font-size: 21px; }
 dd { margin: 4px 0 0; color: var(--soft); max-width: 32em; }
 
@@ -155,8 +157,8 @@ footer nav { flex-wrap: wrap; gap: 4px 28px; }
   .actions { width: 100%; }
   .choices { width: 100%; }
   .choices button { flex: 1; padding: 0 6px; }
-  .shots { grid-template-columns: 1fr 1fr; }
-  .mac { grid-column: 1 / -1; }
+  .shots, .flip { grid-template-columns: 1fr 1fr; }
+  .mac { grid-column: 1 / -1; order: -1; }
   dl, .faq { grid-template-columns: 1fr; }
   dl { gap: 20px; }
   .files li { grid-template-columns: 1fr; gap: 12px; }
