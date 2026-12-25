@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.14.0",
-  "body": "Three new scenes, a look back at your week, and a small Android widget.",
+  "tag_name": "v1.16.0",
+  "body": "See your Google Calendar beside your tasks, and edit tasks from the widget.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:b875adc813b1983367cd8b0e09a33a67683d801dcdfa38da986c7223d9b627b7"
+      "digest": "sha256:76f41e614b5e0420a51113703ad13803a01ea692ee1161e8531f943e08009e33"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:8936037892d86dbf9e7d6d8e3c0acfc66dc1cb560e705fce3854795a5d893015"
+      "digest": "sha256:0ce200a89d851448f4bb311c2e0a56c498c296b92c93370997bc50577314cb1c"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:4bace58de0e5ba490907f9285a94aa8a5013df3968122ac6ead205feb2bafbef"
+      "digest": "sha256:7180605455258916edac5cee8d289efe4bf95243b0d7dcfbb75967309da39d91"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:e9007f7ec3d04869b951405b263bd85dc25bd4831f6ae753f93ebac6a3e47bcf"
+      "digest": "sha256:707e2073c82444cffa8695e9c2bbf79aa800f9b5c6937a0604197c2f6454d765"
     }
   ]
 }
