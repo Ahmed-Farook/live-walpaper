@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.13.1",
-  "body": "Android updates are now better protected against fakes.",
+  "tag_name": "v1.14.0",
+  "body": "Three new scenes, a look back at your week, and a small Android widget.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:bd09927a8e6e3fae9a52372f03b49c1ac435a0741ef915efd259c0764dac3efe"
+      "digest": "sha256:b875adc813b1983367cd8b0e09a33a67683d801dcdfa38da986c7223d9b627b7"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:738f564248677b0f1235e3f7197f97801642395bbc18225321d13c54d1b7465e"
+      "digest": "sha256:8936037892d86dbf9e7d6d8e3c0acfc66dc1cb560e705fce3854795a5d893015"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:8b1df1b93ffedecb725c329bbcd15ed264e8a1b835da82edc0663f294a8e3ae6"
+      "digest": "sha256:4bace58de0e5ba490907f9285a94aa8a5013df3968122ac6ead205feb2bafbef"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:784651e1168570b40ecc7b876b229fece8817bc689d3deb2f85075af30ff53fe"
+      "digest": "sha256:e9007f7ec3d04869b951405b263bd85dc25bd4831f6ae753f93ebac6a3e47bcf"
     }
   ]
 }

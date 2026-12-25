@@ -355,7 +355,7 @@ function settings(s) {
     part('theme', 'Appearance', null, choice('Appearance', [['SYSTEM', 'System'], ['LIGHT', 'Light'], ['DARK', 'Dark']], g.theme, theme => store.set({ theme }))),
     part('scene', 'Scene', null, h('div', { class: 'scenes', role: 'radiogroup', 'aria-label': 'Scene' }, [['MOUNTAIN', 'Mountain'], ['SNOW', 'Snow'], ['DESERT', 'Desert'], ['FOREST', 'Forest'], ['OCEAN', 'Ocean'], ['CITY', 'City'], ['AUTUMN', 'Autumn']].map(([v, text]) =>
       h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === g.scene), onclick: () => store.set({ scene: v }) }, h('div', null, h('canvas', { 'data-scene': v, 'aria-hidden': 'true' })), text)))),
-    part('light', 'Scene light', 'Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.', choice('Scene light', [['LAMP', 'Warm lamp'], ['CLOCK', 'Follow the clock']], g.light, light => store.set({ light }))),
+    part('light', 'Scene light', 'Same all day keeps each scene in one steady light. Follow the clock shifts from dawn to moonlight.', choice('Scene light', [['LAMP', 'Same all day'], ['CLOCK', 'Follow the clock']], g.light, light => store.set({ light }))),
     part('cap', 'Tasks per day', null, number('dailyCap', [3, 5, 7, 10], g.dailyCap, 'tasks', 1, 99,
       g.dailyCap > 10 ? 'That\u2019s a lot for one day. A long list can leave you feeling overloaded, so 10 or fewer usually works better.' : 'A short list keeps the hill meaningful.')),
     syncing(part), eventSettings(part),

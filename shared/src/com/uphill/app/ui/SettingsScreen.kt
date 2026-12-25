@@ -53,10 +53,10 @@ fun SettingsScreen(state: AppState, contentPadding: PaddingValues, version: Stri
         if (M.desktop) extras()
 
         Group("Scene") { SceneChoice(state) }
-        Group("Scene light", "Warm lamp glows like a paper lightbox. Follow the clock shifts from dawn to moonlight.") {
+        Group("Scene light", "Same all day keeps each scene in one steady light. Follow the clock shifts from dawn to moonlight.") {
             Segmented(
                 listOf(LightMode.LAMP, LightMode.CLOCK), settings.light,
-                { if (it == LightMode.LAMP) "Warm lamp" else "Follow the clock" },
+                { if (it == LightMode.LAMP) "Same all day" else "Follow the clock" },
                 { TaskStore.setLight(it) },
             )
         }

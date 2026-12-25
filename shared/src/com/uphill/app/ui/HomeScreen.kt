@@ -106,7 +106,10 @@ fun HomeScreen(
     val day = today.plusDays(navigator.list.toLong())
     val tasks = if (later) state.later(tomorrow) else state.listOn(day)
     var opened by remember(day) { mutableStateOf<Long?>(null) }
-    val leftovers = state.leftovers(today)
+    /** The one opened to change its name, rather than for all that can be done with it. */
+    var naming by remember(day) { mutableStateOf<Long?>(null) }
+    val week = state.weekToShow(today, evening)
+    val leftovers = state.leftovers(today).takeIf { navigator.list == LIST_TODAY }.orEmpty()
     val target = SceneModel.target(state)
     val cap = state.settings.dailyCap
 
@@ -114,6 +117,18 @@ fun HomeScreen(
     val sorter = remember(day) { Sorter(list) }
     // While one is dragged the list shows its new place, but only letting go makes it so.
     val shown = sorter.order?.let { order -> tasks.sortedBy { t -> order.indexOf(t.id).takeIf { it >= 0 } ?: Int.MAX_VALUE } } ?: tasks
+
+    LaunchedEffect(navigator.editing) {
+        val id = navigator.editing ?: return@LaunchedEffect
+        val place = tasks.indexOfFirst { it.id == id }
+        if (place >= 0) {
+            opened = id
+            naming = id
+            // The header, the progress, the switch between days and the events are always above the tasks.
+            if (list.layoutInfo.visibleItemsInfo.none { it.key == id }) list.scrollToItem(4 + place + listOf(showScene, week != null, leftovers.isNotEmpty()).count { it })
+        }
+        navigator.editing = null
+    }
 
     LazyColumn(Modifier.fillMaxSize().background(P.bg), state = list, contentPadding = contentPadding) {
         item {
@@ -139,7 +154,7 @@ fun HomeScreen(
             item { VSpace(14.dp) }
         }
 
-        state.weekToShow(today, evening)?.let { week ->
+        week?.let { week ->
             item(key = "week") {
                 Column(
                     Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).fillMaxWidth()
@@ -160,7 +175,7 @@ fun HomeScreen(
             }
         }
 
-        if (leftovers.isNotEmpty() && navigator.list == LIST_TODAY) {
+        if (leftovers.isNotEmpty()) {
             item {
                 Column(
                     Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).fillMaxWidth()
@@ -206,12 +221,15 @@ fun HomeScreen(
                 }
                 TaskRow(
                     task, state.repeatOf(task)?.days ?: 0, focusing = state.focus?.taskId == task.id, planned = day != today, open = open,
-                    onFocus = { onFocus(task.id) }, onOpen = { opened = if (open) null else task.id },
+                    onFocus = { onFocus(task.id) }, onOpen = {
+                        opened = if (open) null else task.id
+                        naming = null
+                    },
                 )
                 AnimatedVisibility(task.steps.isNotEmpty() && !task.done && !open) { StepLines(task, planned = day != today) }
                 AnimatedVisibility(open) {
                     val other = if (day != today) today else tomorrow
-                    TaskOptions(task, state.repeatOf(task)?.days ?: 0, navigator.list, canMove = state.tasksOn(other).size < cap) { TaskStore.move(task.id, other) }
+                    TaskOptions(task, state.repeatOf(task)?.days ?: 0, navigator.list, canMove = state.tasksOn(other).size < cap, naming = naming == task.id) { TaskStore.move(task.id, other) }
                 }
                 Divider(start = M.textStart)
             }
@@ -256,13 +274,18 @@ private fun DaySwitch(selected: Int, count: String, onSelect: (Int) -> Unit) {
     }
 }
 
-/** What can be done with a task besides ticking it, unfolded below its row. */
+/** What can be done with a task besides ticking it, unfolded below its row. When [naming], the cursor is in its name. */
 @Composable
-private fun TaskOptions(task: Task, days: Int, list: Int, canMove: Boolean, onMove: () -> Unit) {
+internal fun TaskOptions(task: Task, days: Int, list: Int, canMove: Boolean, naming: Boolean = false, onMove: () -> Unit) {
     val planned = list != LIST_TODAY
     // On a phone it opens largely below the edge; once unfolded, the list moves up to show all of it.
     val view = remember { BringIntoViewRequester() }
-    LaunchedEffect(Unit) {
+    val name = remember { FocusRequester() }
+    LaunchedEffect(naming) {
+        if (naming) repeat(20) {
+            if (runCatching { name.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            delay(25)
+        }
         delay(350)
         view.bringIntoView()
     }
@@ -273,8 +296,8 @@ private fun TaskOptions(task: Task, days: Int, list: Int, canMove: Boolean, onMo
     ) {
         EditField(
             task.title, "Task name", Type.body.copy(fontWeight = FontWeight.Bold),
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(M.corner)).background(P.surfaceStrong).padding(horizontal = 14.dp, vertical = if (M.desktop) 10.dp else 13.dp),
-            needed = true,
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(M.corner)).background(P.surfaceStrong).padding(horizontal = 14.dp, vertical = if (M.desktop) 10.dp else 13.dp).focusRequester(name),
+            needed = true, wraps = true,
         ) { TaskStore.setTitle(task.id, it) }
         NoteAndSteps(task)
         if (!task.done) Segmented(Weight.entries, task.weight, { it.label }, { TaskStore.setWeight(task.id, it) })
@@ -406,7 +429,6 @@ private fun TaskRow(task: Task, days: Int, focusing: Boolean, planned: Boolean, 
                 style = Type.body,
                 color = if (task.done) P.textTertiary else P.text,
                 textDecoration = if (task.done) TextDecoration.LineThrough else null,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Text(
                 when {

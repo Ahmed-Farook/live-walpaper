@@ -3,7 +3,7 @@
     <string name="wallpaper_name">Uphill — today\'s climb</string>
     <string name="wallpaper_description">Your boulder climbs the hill as you finish today\'s tasks.</string>
     <string name="widget_name">Uphill tasks</string>
-    <string name="widget_description">Check off today\'s rocks from the home screen.</string>
+    <string name="widget_description">Check off, add and edit today\'s tasks from the home screen.</string>
     <string name="small_widget_name">Uphill next task</string>
     <string name="small_widget_description">Your next task on one line, with how far up the hill you are.</string>
 </resources>

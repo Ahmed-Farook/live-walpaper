@@ -7,7 +7,7 @@ a live wallpaper and a home-screen widget.
 
 ![The app in light and dark mode: Home, Climbs, Settings, a task's options and a focus session](docs/app.png)
 
-![The live wallpaper in four of its scenes: Mountain, Snow and Desert with the warm lamp, and Forest following the clock at night, with every task done](docs/wallpaper.png)
+![The live wallpaper in four of its scenes: Mountain, Snow and Desert in their steady light, and Forest following the clock at night, with every task done](docs/wallpaper.png)
 
 ![The desktop app on Mac in dark mode and on Windows in light mode](docs/desktop.png)
 
@@ -54,7 +54,7 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
 - **Focus**: pick a task and a length (up to three hours); the climber pushes slowly while the ring
   timer runs, and the task completes when it ends.
 - **Scenes**: Mountain, Snow, Desert, Forest, Ocean, City or Autumn, in the app, on the wallpaper and on the widget.
-- **Settings**: light or dark mode, warm lamp or light that follows the clock, focus length, tasks per day, and the
+- **Settings**: light or dark mode, scene light that stays the same all day or follows the clock, focus length, tasks per day, and the
   live wallpaper on or off.
 - **Desktop**: a wide window fills one side with the scene; a narrow one looks like the phone app. New task is
   Cmd+N on a Mac and Ctrl+N on Windows.
@@ -72,8 +72,8 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
 - **Gentle nudge**: if nothing is done by mid-afternoon, mist and then drizzle roll in, instead of red badges.
 - **Streak horizon**: one cairn per fully finished day in the last 30 days.
 - **Desktop widget** (Mac, macOS 14+): right-click the desktop, choose **Edit Widgets** and search for Uphill. It ticks tasks off
-  even while Uphill is closed. **+** opens Uphill, ready for a new task.
-- **Home-screen widget** (Android): check off and add tasks without opening the app. The wallpaper reacts straight away.
+  even while Uphill is closed. **+** opens Uphill, ready for a new task, and in the medium and large sizes a click on a task's text opens it to edit.
+- **Home-screen widget** (Android): check off, add and edit tasks without opening the app: tap a circle to tick, or a task's text to edit it. The wallpaper reacts straight away.
   The small one keeps to a single line: your next task and how far up the hill you are.
 - **Widget colors**: the widget follows the wallpaper from dawn to night, keeps one of those looks, or wears any background, text and
   circle colors you pick. They are at the bottom of Settings, with opacity on Android.

@@ -46,6 +46,7 @@ import com.uphill.app.platform.init
 import com.uphill.app.scene.SceneModel
 import com.uphill.app.data.widgetPalette
 import com.uphill.app.ui.AddTaskActivity
+import com.uphill.app.ui.EditTaskActivity
 import com.uphill.app.ui.MainActivity
 import com.uphill.app.ui.WidgetColors
 
@@ -57,7 +58,7 @@ suspend fun updateWidgets(context: Context) {
     SmallWidget().updateAll(context)
 }
 
-/** Home-screen widget: tick off today's rocks without opening the app; the wallpaper follows. */
+/** Home-screen widget: tick off and edit today's rocks without opening the app; the wallpaper follows. */
 class TaskWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         TaskStore.init(context)
@@ -105,22 +106,20 @@ class TaskWidget : GlanceAppWidget() {
                 LazyColumn {
                     items(tasks, itemId = { it.id }) { task ->
                         // Not a CheckBox: Android fixes the size of its circle.
-                        Row(
-                            GlanceModifier.fillMaxWidth().padding(vertical = 7.dp)
-                                .clickable(actionRunCallback<ToggleTask>(actionParametersOf(TaskIdKey to task.id))),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Image(
-                                ImageProvider(if (task.done) R.drawable.widget_done else R.drawable.widget_open),
-                                contentDescription = if (task.done) "Done" else "Not done",
-                                modifier = GlanceModifier.size(28.dp),
-                                colorFilter = ColorFilter.tint(fixed(colors.circle)),
-                            )
+                        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            // The circle ticks, the text opens the task.
+                            Row(GlanceModifier.padding(top = 7.dp, bottom = 7.dp, end = 12.dp).clickable(actionRunCallback<ToggleTask>(actionParametersOf(TaskIdKey to task.id)))) {
+                                Image(
+                                    ImageProvider(if (task.done) R.drawable.widget_done else R.drawable.widget_open),
+                                    contentDescription = if (task.done) "Done" else "Not done",
+                                    modifier = GlanceModifier.size(28.dp),
+                                    colorFilter = ColorFilter.tint(fixed(colors.circle)),
+                                )
+                            }
                             Text(
                                 task.title,
                                 style = TextStyle(color = fixed(if (task.done) colors.muted else colors.text), fontSize = 17.sp),
-                                maxLines = 1,
-                                modifier = GlanceModifier.defaultWeight().padding(start = 12.dp),
+                                modifier = GlanceModifier.defaultWeight().padding(vertical = 9.dp).clickable(editTask(task.id)),
                             )
                         }
                     }
@@ -130,7 +129,9 @@ class TaskWidget : GlanceAppWidget() {
     }
 }
 
-internal val TaskIdKey = ActionParameters.Key<Long>("taskId")
+internal val TaskIdKey = ActionParameters.Key<Long>(EditTaskActivity.TASK)
+
+internal fun editTask(id: Long) = actionStartActivity<EditTaskActivity>(actionParametersOf(TaskIdKey to id))
 
 class ToggleTask : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {

@@ -76,6 +76,15 @@ class Navigator(tab: Int = 0) {
     /** The week, by its Monday, that Climbs should open with; null for this one, closed. */
     var week by mutableStateOf<LocalDate?>(null)
 
+    /** The task of today that Home should unfold, with the cursor in its name. */
+    var editing by mutableStateOf<Long?>(null)
+
+    fun edit(id: Long) {
+        tab = 0
+        list = LIST_TODAY
+        editing = id
+    }
+
     fun newTask() {
         tab = 0
         list = LIST_TODAY

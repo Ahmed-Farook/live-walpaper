@@ -152,10 +152,13 @@ fun main(args: Array<String>) {
             LaunchedEffect(Unit) {
                 val desktop = Desktop.getDesktop()
                 desktop.addAppEventListener(AppReopenedListener { show() }) // a click on the Dock icon
-                // The widget's links, which also start the app if need be: uphill://add, or uphill://open.
+                // The widget's links, which also start the app if need be: uphill://add, uphill://edit/<task>, or uphill://open.
                 desktop.setOpenURIHandler { event ->
                     show()
-                    if (event.uri.host == "add") navigator.newTask()
+                    when (event.uri.host) {
+                        "add" -> navigator.newTask()
+                        "edit" -> event.uri.path.trim('/').toLongOrNull()?.let(navigator::edit)
+                    }
                 }
                 desktop.setPreferencesHandler { // the app menu's Settings, Cmd+comma
                     navigator.tab = TAB_SETTINGS
