@@ -96,7 +96,7 @@ fun WidgetLook(state: AppState, seeThrough: Boolean = true) {
     }
     if (theme == WidgetTheme.AUTO) {
         Text(
-            if (settings.light == LightMode.LAMP) "Matches the warm lamp. With Scene light on Follow the clock, it changes through the day."
+            if (settings.light == LightMode.LAMP) "Matches your scene. With Scene light on Follow the clock, it changes through the day."
             else "Changes with the wallpaper, from dawn to night.",
             style = Type.caption, color = P.textSecondary, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
         )

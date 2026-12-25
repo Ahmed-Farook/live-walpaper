@@ -11,6 +11,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasContentDescription
@@ -165,6 +167,30 @@ class DetailsTest {
         rule.onNodeWithText("Tomorrow is full, with 3 tasks.").assertExists()
         rule.onNode(hasSetTextAction()).performImeAction(); rule.waitForIdle()
         assertTrue(TaskStore.state.value.tasks.none { it.title == "Two" })
+    }
+
+    /** What a click on a task's text in the widget asks for. */
+    @Test fun editsTheNameFromTheWidget() {
+        open(); TaskStore.setDailyCap(10)
+        val long = "Send the quarterly report to the whole team and ask everyone to read it before the meeting on Friday"
+        (1..8).forEach { TaskStore.add("Task $it", Weight.LIGHT) }
+        TaskStore.add(long, Weight.HEAVY)
+        val navigator = Navigator()
+        show(390, 640, phone = true, navigator)
+        rule.runOnIdle { navigator.list = LIST_LATER; navigator.tab = 3 }
+        rule.runOnIdle { navigator.edit(task(long).id) }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Task name") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        save("details-widget-edit")
+        val name = rule.onNodeWithContentDescription("Task name")
+        name.assertIsDisplayed()
+        name.performTextInput(" at noon") // the cursor waits at the end
+        name.performTextInput("\n") // Enter
+        rule.waitForIdle()
+        assertTrue(TaskStore.state.value.tasks.any { it.title == "$long at noon" })
+        // Gone in the meantime: the app just opens.
+        rule.runOnIdle { navigator.edit(1L) }
+        rule.waitForIdle()
+        assertEquals(null, navigator.editing)
     }
 
     @Test fun looksRightWhenDark() {

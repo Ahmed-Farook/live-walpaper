@@ -9,7 +9,7 @@ struct UphillWidget: Widget {
             TasksView(entry: entry)
         }
         .configurationDisplayName("Today's climb")
-        .description("Tick off today's tasks and add new ones. Choose its colors in Uphill's Settings.")
+        .description("Tick off, edit and add today's tasks. Choose its colors in Uphill's Settings.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }
@@ -95,14 +95,12 @@ struct TasksView: View {
     let entry: Entry
     @Environment(\.widgetFamily) private var family
 
-    private var rows: Int { family == .systemLarge ? 9 : 3 }
+    private var small: Bool { family == .systemSmall }
 
     var body: some View {
         let colors = Palette(entry.colors)
         let total = entry.tasks.reduce(0) { $0 + $1.weight }
         let done = entry.tasks.reduce(0) { $0 + Double($1.weight) * $1.share }
-        let fits = entry.tasks.count <= rows
-        let shown = fits ? entry.tasks : Array(entry.tasks.prefix(rows - 1))
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(family == .systemSmall ? "Today" : "Today's climb").foregroundStyle(colors.text)
@@ -116,31 +114,51 @@ struct TasksView: View {
             if entry.tasks.isEmpty {
                 Text("No rocks yet. Click + to add one.").font(.system(size: 14)).foregroundStyle(colors.muted)
             }
-            ForEach(shown) { task in
-                Button(intent: ToggleTask(task.id)) {
-                    HStack(spacing: 9) {
-                        Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 20))
-                            .foregroundStyle(colors.circle)
-                            .widgetAccentable(task.done)
-                        Text(task.title).font(.system(size: 14.5)).lineLimit(1)
-                            .foregroundStyle(task.done ? colors.muted : colors.text)
-                        Spacer(minLength: 0)
-                    }
-                    .frame(height: 31)
-                    .contentShape(Rectangle())
+            // Every task in full if there is room, or else as many as there is room for.
+            if !entry.tasks.isEmpty {
+                ViewThatFits(in: .vertical) {
+                    ForEach((1...min(entry.tasks.count, 12)).reversed(), id: \.self) { list(entry.tasks, first: $0, colors).fixedSize(horizontal: false, vertical: true) }
+                    list(entry.tasks, first: 1, colors)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(task.title), \(task.done ? "done" : "not done")")
-            }
-            if !fits {
-                Text("and \(entry.tasks.count - shown.count) more").font(.system(size: 13)).foregroundStyle(colors.muted).padding(.top, 6)
             }
             Spacer(minLength: 0)
         }
         .padding(16)
         .containerBackground(for: .widget) { colors.background }
         .widgetURL(TaskFile.link(family == .systemSmall || entry.tasks.isEmpty ? "add" : "open"))
+    }
+
+    private func list(_ tasks: [TaskFile.Task], first: Int, _ colors: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(tasks.prefix(first)) { row($0, colors) }
+            if first < tasks.count {
+                Text("and \(tasks.count - first) more").font(.system(size: 13)).foregroundStyle(colors.muted).padding(.top, 6)
+            }
+        }
+    }
+
+    /// The circle ticks, the text opens the task in Uphill. A small widget can't hold links, so there all of it ticks.
+    private func row(_ task: TaskFile.Task, _ colors: Palette) -> some View {
+        let state = "\(task.title), \(task.done ? "done" : "not done")"
+        let circle = Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 20))
+            .foregroundStyle(colors.circle)
+            .widgetAccentable(task.done)
+            .frame(height: 31)
+        let text = Text(task.title).font(.system(size: 14.5))
+            .foregroundStyle(task.done ? colors.muted : colors.text)
+            .padding(.leading, 9).padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        return HStack(spacing: 0) {
+            if small {
+                Button(intent: ToggleTask(task.id)) { HStack(spacing: 0) { circle; text } }.accessibilityLabel(state)
+            } else {
+                Button(intent: ToggleTask(task.id)) { circle.contentShape(Rectangle()) }.accessibilityLabel("Tick \(state)")
+                Link(destination: TaskFile.link("edit/\(task.id)")) { text }.accessibilityLabel("Edit \(task.title)")
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private func plus(_ colors: Palette) -> some View {

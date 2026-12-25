@@ -11,11 +11,14 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -42,6 +45,9 @@ import kotlin.math.roundToInt
 
 /** One line for a crowded home screen: the next task, a circle to tick it, and how far up the boulder is. */
 class SmallWidget : GlanceAppWidget() {
+    /** So that a long task can use all the lines there is room for. */
+    override val sizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         TaskStore.init(context)
         TaskStore.settle()
@@ -58,6 +64,7 @@ class SmallWidget : GlanceAppWidget() {
         val next = tasks.firstOrNull { !it.done }
         val colors = WidgetColors(state.settings.widgetPalette(quarter), state.settings.widgetOpacity)
         val open = actionStartActivity<MainActivity>()
+        val lines = (LocalSize.current.height.value / (21 * LocalContext.current.resources.configuration.fontScale)).toInt().coerceAtLeast(1)
         val tick = when {
             next != null -> actionRunCallback<ToggleTask>(actionParametersOf(TaskIdKey to next.id))
             tasks.isEmpty() -> actionStartActivity<AddTaskActivity>()
@@ -76,20 +83,23 @@ class SmallWidget : GlanceAppWidget() {
                     colorFilter = ColorFilter.tint(fixed(colors.circle)),
                 )
             }
-            Row(GlanceModifier.defaultWeight().fillMaxHeight().clickable(if (tasks.isEmpty()) tick else open), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                GlanceModifier.defaultWeight().fillMaxHeight().clickable(if (next != null) editTask(next.id) else tick),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     next?.title ?: if (tasks.isEmpty()) "Add a task" else "Summit reached",
                     style = TextStyle(color = fixed(colors.text), fontSize = 16.sp, fontWeight = FontWeight.Medium),
-                    maxLines = 2,
+                    maxLines = lines,
                     modifier = GlanceModifier.defaultWeight(),
                 )
-                if (tasks.isNotEmpty()) Text(
+            }
+            if (tasks.isNotEmpty()) Row(GlanceModifier.fillMaxHeight().padding(start = 8.dp, end = 16.dp).clickable(open), verticalAlignment = Alignment.CenterVertically) {
+                Text(
                     "${(SceneModel.target(state).progress * 100).roundToInt()}%",
                     style = TextStyle(color = fixed(colors.circle), fontSize = 17.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1,
-                    modifier = GlanceModifier.padding(start = 8.dp),
                 )
-                Row(GlanceModifier.size(16.dp)) {}
             }
         }
     }

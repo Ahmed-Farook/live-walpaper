@@ -58,6 +58,14 @@
             android:theme="@style/Theme.Uphill.Sheet"
             android:windowSoftInputMode="stateVisible|adjustResize" />
 
+        <activity
+            android:name=".ui.EditTaskActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Uphill.Sheet"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".platform.ReminderReceiver"
             android:exported="false">

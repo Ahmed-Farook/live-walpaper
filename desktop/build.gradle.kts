@@ -8,7 +8,7 @@ plugins {
 }
 
 // -PappVersion=1.0.0 builds an "old" app, to see the update banner.
-val appVersion = providers.gradleProperty("appVersion").getOrElse("1.14.0")
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.14.1")
 
 // For tests only. -PupdateFeed=http://localhost:8000/update.json installs updates from there; -PtestCopy=x
 // makes a Mac app with an identity, tasks and widget of its own, to run beside the real one.

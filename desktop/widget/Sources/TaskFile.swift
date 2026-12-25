@@ -66,7 +66,7 @@ struct TaskFile {
         return parts.indices.contains(i) && parts[i].count == 3 ? parts[i] : [0x140C07, 0xF7EEE1, 0xF2A33A]
     }
 
-    /// uphill://add and uphill://open, answered by the app.
+    /// uphill://add, uphill://edit/<task> and uphill://open, answered by the app.
     static func link(_ action: String) -> URL { URL(string: "\(folder.lastPathComponent.lowercased())://\(action)")! }
 
     // MARK: Ticking

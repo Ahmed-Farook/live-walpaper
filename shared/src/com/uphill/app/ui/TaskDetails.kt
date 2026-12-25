@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -50,34 +52,39 @@ import com.uphill.app.data.TaskStore
 
 /**
  * A text that already exists, to change. It counts once the field is left: by pressing Enter, going
- * somewhere else, or closing what it is in.
+ * somewhere else, or closing what it is in. One that [wraps] is a single line of text, shown on as many as it needs.
  */
 @Composable
 internal fun EditField(
     value: String, description: String, style: TextStyle, modifier: Modifier = Modifier, hint: String = "",
-    lines: Int = 1, limit: Int = Int.MAX_VALUE, needed: Boolean = false, onDone: (String) -> Unit,
+    lines: Int = 1, limit: Int = Int.MAX_VALUE, needed: Boolean = false, wraps: Boolean = false, onDone: (String) -> Unit,
 ) {
-    var text by remember(value) { mutableStateOf(value) }
+    var field by remember(value) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val text = field.text
     val focusManager = LocalFocusManager.current
     val latest by rememberUpdatedState(text)
     val before by rememberUpdatedState(value)
     val done by rememberUpdatedState(onDone)
     DisposableEffect(Unit) { onDispose { if (latest != before) done(latest) } }
     BasicTextField(
-        value = text,
-        onValueChange = { text = it.take(limit) },
-        singleLine = lines == 1,
-        maxLines = lines,
+        value = field,
+        onValueChange = { new ->
+            // Enter on a real keyboard ends it; line breaks that are pasted become spaces.
+            if (wraps && new.text.length == text.length + 1 && new.text.count { it == '\n' } == 1) focusManager.clearFocus()
+            else field = new.copy(text = (if (wraps) new.text.replace('\n', ' ') else new.text).take(limit))
+        },
+        singleLine = lines == 1 && !wraps,
+        maxLines = if (wraps) Int.MAX_VALUE else lines,
         textStyle = style.copy(color = P.text),
         cursorBrush = SolidColor(P.text),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (lines == 1) ImeAction.Done else ImeAction.Default),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         modifier = modifier.semantics { contentDescription = description }
-            .onFocusChanged { if (!it.isFocused && text != value) if (needed && text.isBlank()) text = value else onDone(text) },
-        decorationBox = { field ->
+            .onFocusChanged { if (!it.isFocused && text != value) if (needed && text.isBlank()) field = TextFieldValue(value) else onDone(text) },
+        decorationBox = { inner ->
             Box {
                 if (text.isEmpty()) Text(hint, style = style, color = P.textSecondary)
-                field()
+                inner()
             }
         },
     )
