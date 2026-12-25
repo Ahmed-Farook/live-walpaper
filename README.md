@@ -5,13 +5,13 @@ Finish everything and the climber sits on the summit and watches the sky. At mid
 back in the valley, and each completed day leaves a small cairn on the far ridge. On Android it is also
 a live wallpaper and a home-screen widget.
 
-![The app in light and dark mode: Home, Climbs, Settings, a task's options and a focus session](docs/app.png)
+![The app in light and dark mode: Home with Google Calendar events, Climbs, Settings, a task's options and a focus session](docs/app.png)
 
-![The live wallpaper in four of its scenes: Mountain, Snow and Desert in their steady light, and Forest following the clock at night, with every task done](docs/wallpaper.png)
+![The live wallpaper in its seven scenes: Mountain, Snow, Desert, Ocean and Autumn in their steady light, Forest and City at night with every task done, and a task being edited from the widget](docs/wallpaper.png)
 
-![The desktop app on Mac in dark mode and on Windows in light mode](docs/desktop.png)
+![The desktop app on Mac in dark mode, with the City scene at night, and on Windows in light mode, with the Desert scene](docs/desktop.png)
 
-![Uphill in a browser: the Climbs tab on a computer and today's tasks on a phone](docs/web.png)
+![Uphill in a browser: today's events and tasks on a computer, and the Climbs tab on a phone](docs/web.png)
 
 The look is a backlit paper-cut lightbox: a warm glow behind the climber, a dark slope, and stacked
 paper layers with contour lines in the foreground.
@@ -111,7 +111,8 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Install it wi
 ## Battery (Android)
 
 The wallpaper never draws while hidden. Once the boulder settles it redraws only once a minute, so
-the sky keeps up with the clock and the day resets at midnight. No alarms; the widget refreshes every 30 minutes.
+the sky keeps up with the clock and the day resets at midnight. The widget keeps up as well, without waking the phone.
+Only reminders wake it.
 
 ## Build for desktop
 
