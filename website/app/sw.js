@@ -1,6 +1,6 @@
 // Keeps the web app working without internet. tools/web-version.sh writes a new version here whenever a
 // file below has changed; that is what makes browsers fetch them again.
-const VERSION = '5e6644c390', FILES = [
+const VERSION = '0cdf40e35e', FILES = [
   '/app/', '/app/app.css', '/app/app.js', '/app/store.js', '/app/sync.js', '/app/calendar.js', '/app/quick.js', '/app/manifest.webmanifest', '/app/icon-180.png', '/app/icon-192.png', '/app/icon-512.png',
   '/assets/scene.js', '/assets/icon.png',
 ];

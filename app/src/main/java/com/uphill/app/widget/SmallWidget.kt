@@ -89,7 +89,7 @@ class SmallWidget : GlanceAppWidget() {
             ) {
                 Text(
                     next?.title ?: if (tasks.isEmpty()) "Add a task" else "Summit reached",
-                    style = TextStyle(color = fixed(colors.text), fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = fixed(colors.text), fontSize = 16.sp, fontWeight = next?.look ?: FontWeight.Medium),
                     maxLines = lines,
                     modifier = GlanceModifier.defaultWeight(),
                 )

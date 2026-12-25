@@ -51,7 +51,10 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .when { padding: 16px 20px 0; color: var(--soft); font-size: 15px; font-weight: 650; }
 .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; min-height: 66px; text-align: left; border-radius: 12px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .check i { flex: none; width: 26px; height: 26px; border: 2px solid var(--faint); border-radius: 50%; display: grid; place-items: center; }
-.check b { display: block; font-weight: 600; overflow-wrap: anywhere; line-height: 1.25; }
+.check b { display: block; font-weight: 500; overflow-wrap: anywhere; line-height: 1.25; }
+/* What is left to do is as bold as it is heavy. Light is normal rather than thin, which is hard to read. */
+.light .check b { font-weight: 400; }
+.heavy .check b { font-weight: 750; }
 .check small { display: block; font-size: 14.5px; color: var(--soft); }
 .check .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .check > span { min-width: 0; padding: 9px 0; }
@@ -68,7 +71,7 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 textarea.field { height: auto; padding: 12px 14px; font: inherit; color: inherit; resize: none; }
 .done .check i { background: var(--ink); border-color: var(--ink); }
 .done .check i::after { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid var(--on-ink); border-width: 0 2.5px 2.5px 0; rotate: 45deg; }
-.done .check b { color: var(--soft); text-decoration: line-through; font-weight: 500; }
+.done .check b { color: var(--soft); text-decoration: line-through; font-weight: 400; }
 .icon { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
 .icon svg { width: 22px; height: 22px; }
 .icon.soft { color: var(--soft); }

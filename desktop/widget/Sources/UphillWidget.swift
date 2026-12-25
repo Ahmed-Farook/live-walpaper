@@ -137,7 +137,7 @@ struct TasksView: View {
         }
     }
 
-    /// The circle ticks, the text opens the task in Uphill. A small widget can't hold links, so there all of it ticks.
+    /// As in the app, what is left to do is as bold as it is heavy. The circle ticks, the text opens the task in Uphill. A small widget can't hold links, so there all of it ticks.
     private func row(_ task: TaskFile.Task, _ colors: Palette) -> some View {
         let state = "\(task.title), \(task.done ? "done" : "not done")"
         let circle = Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
@@ -145,7 +145,7 @@ struct TasksView: View {
             .foregroundStyle(colors.circle)
             .widgetAccentable(task.done)
             .frame(height: 31)
-        let text = Text(task.title).font(.system(size: 14.5))
+        let text = Text(task.title).font(.system(size: 14.5, weight: task.done || task.weight == 1 ? .regular : task.weight == 3 ? .bold : .medium))
             .foregroundStyle(task.done ? colors.muted : colors.text)
             .padding(.leading, 9).padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)

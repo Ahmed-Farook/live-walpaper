@@ -395,6 +395,13 @@ private fun ProgressSegments(tasks: List<Task>, modifier: Modifier) {
     }
 }
 
+/** What is left to do is as bold as it is heavy. Light is normal rather than thin, which is hard to read. */
+private val Task.look get() = when {
+    done || weight == Weight.LIGHT -> FontWeight.Normal
+    weight == Weight.HEAVY -> FontWeight.Bold
+    else -> FontWeight.Medium
+}
+
 @Composable
 private fun TaskRow(task: Task, days: Int, focusing: Boolean, planned: Boolean, open: Boolean, onFocus: () -> Unit, onOpen: () -> Unit) {
     val feedback = rememberFeedback()
@@ -426,7 +433,7 @@ private fun TaskRow(task: Task, days: Int, focusing: Boolean, planned: Boolean, 
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(
                 task.title,
-                style = Type.body,
+                style = Type.body.copy(fontWeight = task.look),
                 color = if (task.done) P.textTertiary else P.text,
                 textDecoration = if (task.done) TextDecoration.LineThrough else null,
             )

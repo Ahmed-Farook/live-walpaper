@@ -41,7 +41,9 @@ import androidx.glance.text.TextStyle
 import kotlin.math.roundToInt
 import com.uphill.app.R
 import com.uphill.app.data.Sync
+import com.uphill.app.data.Task
 import com.uphill.app.data.TaskStore
+import com.uphill.app.data.Weight
 import com.uphill.app.platform.init
 import com.uphill.app.scene.SceneModel
 import com.uphill.app.data.widgetPalette
@@ -118,7 +120,7 @@ class TaskWidget : GlanceAppWidget() {
                             }
                             Text(
                                 task.title,
-                                style = TextStyle(color = fixed(if (task.done) colors.muted else colors.text), fontSize = 17.sp),
+                                style = TextStyle(color = fixed(if (task.done) colors.muted else colors.text), fontSize = 17.sp, fontWeight = task.look),
                                 modifier = GlanceModifier.defaultWeight().padding(vertical = 9.dp).clickable(editTask(task.id)),
                             )
                         }
@@ -130,6 +132,13 @@ class TaskWidget : GlanceAppWidget() {
 }
 
 internal val TaskIdKey = ActionParameters.Key<Long>(EditTaskActivity.TASK)
+
+/** As in the app: what is left to do is as bold as it is heavy. */
+internal val Task.look get() = when {
+    done || weight == Weight.LIGHT -> FontWeight.Normal
+    weight == Weight.HEAVY -> FontWeight.Bold
+    else -> FontWeight.Medium
+}
 
 internal fun editTask(id: Long) = actionStartActivity<EditTaskActivity>(actionParametersOf(TaskIdKey to id))
 

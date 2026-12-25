@@ -67,7 +67,7 @@ Uphill also asks GitHub, about once an hour while it is open, whether a newer ve
   wallpaper, and turning it off puts your picture back.
 - **Live wallpaper** (Android): the same scene on your home screen. The boulder's height is your weighted progress
   for today. (Some phones, Samsung among them, only allow still pictures on the lock screen.)
-- **Task weight**: Light, Medium or Heavy (1, 2 or 3 units). A heavy task throws up a burst of dust.
+- **Task weight**: Light, Medium or Heavy (1, 2 or 3 units). The heavier a task, the bolder its text, in the app and in the widgets. A heavy task throws up a burst of dust.
 - **Daily cap**: 5 tasks a day, or any number you set. Above 10, Settings warns that it may be too much. Unfinished tasks from earlier days can be carried over or let go.
 - **Gentle nudge**: if nothing is done by mid-afternoon, mist and then drizzle roll in, instead of red badges.
 - **Streak horizon**: one cairn per fully finished day in the last 30 days.

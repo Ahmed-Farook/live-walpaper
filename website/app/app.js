@@ -142,7 +142,7 @@ function row(s, t, on, tasks) {
   const r = repeatOf(s, t), days = r?.days ?? 0, open = opened === t.id, now = s.focus?.taskId === t.id, today = on === store.today();
   const steps = t.steps ?? [], facts = [now && 'Focusing now', WEIGHTS[t.weight - 1], repeatText(days), t.time >= 0 && !t.done && timeText(t.time), steps.length && `${steps.filter(p => p.done).length} of ${count(steps.length, 'step')}`].filter(Boolean).join(' · ');
   const other = today ? plus(on, 1) : store.today(), change = (i, text) => store.steps(t.id, l => l.map((p, at) => at === i ? { ...p, text } : p)), leave = e => { if (e.key === 'Enter') e.target.blur(); };
-  return h('li', { class: 'task' + (t.done ? ' done' : ''), k: t.id },
+  return h('li', { class: 'task ' + (t.done ? 'done' : ['light', 'medium', 'heavy'][t.weight - 1]), k: t.id },
     h('div', { class: 'row', onpointerdown: t.done || open || list === LATER ? null : e => grab(e, t.id) },
       h('button', { type: 'button', class: 'check', k: 'check', role: today ? 'checkbox' : null, 'aria-checked': today ? String(t.done) : null, 'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown',
         onclick: () => today ? store.toggle(t.id) : toast(list === LATER ? 'You can tick this one off on its day.' : 'You can tick this one off tomorrow.'),

@@ -169,6 +169,14 @@ class DetailsTest {
         assertTrue(TaskStore.state.value.tasks.none { it.title == "Two" })
     }
 
+    /** To look at: heavier is bolder, and what is done is not. */
+    @Test fun heavierIsBolder() {
+        open()
+        TaskStore.add("Finish the slides", Weight.HEAVY); TaskStore.add("Morning walk", Weight.MEDIUM); TaskStore.add("Water the plants", Weight.LIGHT)
+        TaskStore.add("Clean the kitchen", Weight.HEAVY); TaskStore.toggle(task("Clean the kitchen").id)
+        show(390, 760, phone = true); save("details-weights")
+    }
+
     /** What a click on a task's text in the widget asks for. */
     @Test fun editsTheNameFromTheWidget() {
         open(); TaskStore.setDailyCap(10)
