@@ -32,6 +32,7 @@ import com.uphill.app.ui.SyncGroup
 import com.uphill.app.ui.UphillTheme
 import java.io.File
 import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.file.Files
@@ -170,6 +171,28 @@ class SyncTest {
         google.allow = false // taken back in the Google account
         assertThrows(SignInNeeded::class.java) { account().token(null) }
         assertFalse("cancelled", account().signIn({ }) { false })
+    }
+
+    /** Any page or program can reach the port while Uphill waits for Google. */
+    @Test fun nonsenseDoesNotEndSigningIn() = FakeGoogle().use { google ->
+        val file = File(Files.createTempDirectory("uphill").toFile(), "google.json")
+        val account = GoogleAccount(file, GoogleAccess.TASKS, "id", "secret", google.url + "/auth", google.url + "/token")
+        var answer = ""
+        val visit = { url: String ->
+            thread {
+                val home = URI(URLDecoder.decode(url.substringAfter("redirect_uri=").substringBefore("&"), "UTF-8"))
+                Socket(home.host, home.port).use {
+                    it.getOutputStream().write("GET /?code=%zz&state=% HTTP/1.1\r\n\r\n".toByteArray())
+                    answer = it.getInputStream().bufferedReader().readLine()
+                }
+                URI(url).toURL().readText() // then the user says yes
+            }
+            Unit
+        }
+        val until = System.currentTimeMillis() + 10_000
+        assertTrue(account.signIn(visit) { System.currentTimeMillis() < until })
+        assertEquals("HTTP/1.1 404 Not Found", answer)
+        assertEquals("good", account.token(null))
     }
 
     @Test fun settingsTellWhatIsGoingOn() {

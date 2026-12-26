@@ -117,7 +117,7 @@ internal class GoogleAccount(
                 it.soTimeout = 3_000
                 val line = runCatching { it.getInputStream().bufferedReader().readLine() }.getOrNull().orEmpty()
                 val query = line.split(" ").getOrNull(1).orEmpty().substringAfter("?", "").split("&").filter { p -> "=" in p }
-                    .associate { p -> p.substringBefore("=") to URLDecoder.decode(p.substringAfter("="), "UTF-8") }
+                    .associate { p -> p.substringBefore("=") to runCatching { URLDecoder.decode(p.substringAfter("="), "UTF-8") }.getOrNull() } // null if it isn't proper encoding
                 // Browsers also ask for an icon, and any other page could knock here; only Google knows the state.
                 val ours = query["state"] == state
                 val code = query["code"].takeIf { ours && (query["scope"]?.split(" ")?.contains(this.wanted.scope) ?: true) } // Google lets people leave one out and go on
