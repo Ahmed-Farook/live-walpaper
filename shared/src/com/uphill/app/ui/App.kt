@@ -79,10 +79,18 @@ class Navigator(tab: Int = 0) {
     /** The task of today that Home should unfold, with the cursor in its name. */
     var editing by mutableStateOf<Long?>(null)
 
+    /** The task that Focus should open with; null for the first open one. */
+    var picked by mutableStateOf<Long?>(null)
+
     fun edit(id: Long) {
         tab = 0
         list = LIST_TODAY
         editing = id
+    }
+
+    fun focus(id: Long) {
+        tab = TAB_FOCUS
+        picked = id
     }
 
     fun newTask() {
@@ -153,8 +161,8 @@ fun App(
     fun Screen(showScene: Boolean) {
         val padding = PaddingValues(0.dp)
         Crossfade(navigator.tab, animationSpec = tween(160)) { tab -> when (tab) {
-            0 -> HomeScreen(state, today, evening, navigator, padding, showScene, addFocus, onFocus = { navigator.tab = 1 })
-            TAB_FOCUS -> PomodoroScreen(state, today, padding, showScene, justFinished, onStart = { justFinished = null })
+            0 -> HomeScreen(state, today, evening, navigator, padding, showScene, addFocus, onFocus = navigator::focus)
+            TAB_FOCUS -> PomodoroScreen(state, today, navigator, padding, showScene, justFinished, onStart = { justFinished = null })
             TAB_CLIMBS -> ClimbsScreen(state, today, navigator)
             else -> SettingsScreen(state, padding, version, widgetSettings, settingsExtras)
         } }

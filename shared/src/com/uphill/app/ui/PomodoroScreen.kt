@@ -58,6 +58,7 @@ fun FocusLength(minutes: Int, modifier: Modifier = Modifier) = NumberChoice(
 fun PomodoroScreen(
     state: AppState,
     today: LocalDate,
+    navigator: Navigator,
     contentPadding: PaddingValues,
     showScene: Boolean,
     justFinished: String?,
@@ -74,7 +75,11 @@ fun PomodoroScreen(
         }
     }
 
-    var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selected by rememberSaveable { mutableStateOf(navigator.picked) }
+    LaunchedEffect(navigator.picked) {
+        selected = navigator.picked ?: return@LaunchedEffect
+        navigator.picked = null
+    }
     val pick = open.firstOrNull { it.id == selected } ?: open.firstOrNull()
 
     Column(Modifier.fillMaxSize().background(P.bg).verticalScroll(rememberScrollState()).padding(contentPadding)) {
