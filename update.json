@@ -1,22 +1,22 @@
 {
-  "tag_name": "v1.16.0",
-  "body": "See your Google Calendar beside your tasks, and edit tasks from the widget.",
+  "tag_name": "v1.16.1",
+  "body": "The play button on a task now opens Focus with that task selected.",
   "assets": [
     {
       "name": "Uphill-Android.apk",
-      "digest": "sha256:76f41e614b5e0420a51113703ad13803a01ea692ee1161e8531f943e08009e33"
+      "digest": "sha256:eb370fac46ff877a74aaec29e7e72a65a53eb7802498122180a9538baaef5402"
     },
     {
       "name": "Uphill-Windows.exe",
-      "digest": "sha256:0ce200a89d851448f4bb311c2e0a56c498c296b92c93370997bc50577314cb1c"
+      "digest": "sha256:0ff741dd9e0da518988793c0b2a0cebdb667a03654453c49e63d13c2001a2f63"
     },
     {
       "name": "Uphill-Mac-Apple-Silicon.dmg",
-      "digest": "sha256:7180605455258916edac5cee8d289efe4bf95243b0d7dcfbb75967309da39d91"
+      "digest": "sha256:82cb22c902d9d9af9f4e36142c7853248784ed2971c2387d8671c501c4f2f960"
     },
     {
       "name": "Uphill-Mac-Intel.dmg",
-      "digest": "sha256:707e2073c82444cffa8695e9c2bbf79aa800f9b5c6937a0604197c2f6454d765"
+      "digest": "sha256:1cf98d8b0f0cf06f1a613f444d961ae30a54d77eb6a5fb007e0b7812f340bf84"
     }
   ]
 }
